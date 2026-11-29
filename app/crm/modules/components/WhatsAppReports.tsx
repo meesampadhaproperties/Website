@@ -73,11 +73,11 @@ function InlineTestBar({
             className="w-full appearance-none rounded-lg border border-[#cbd5e1] bg-white pl-3 pr-8 py-2 text-xs font-medium text-[#0f1d33] outline-none focus:border-[#1e3a5f] focus:ring-1 focus:ring-[#1e3a5f] cursor-pointer"
           >
             <option value="current">Current Real-Time (Live leads right now)</option>
-            <option value="6">6:00 AM IST (Master Report - All-Time Database Leads)</option>
+            <option value="6">6:00 AM IST (Window: 9:00 PM yesterday - 6:00 AM)</option>
             <option value="9">9:00 AM IST (Window: 6:00 AM - 9:00 AM)</option>
             <option value="12">12:00 PM IST (Window: 9:00 AM - 12:00 PM)</option>
             <option value="15">3:00 PM IST (Window: 12:00 PM - 3:00 PM)</option>
-            <option value="18">6:00 PM IST (Master Report - All-Time Database Leads)</option>
+            <option value="18">6:00 PM IST (Window: 3:00 PM - 6:00 PM)</option>
             <option value="21">9:00 PM IST (Window: 6:00 PM - 9:00 PM)</option>
           </select>
           <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5">
@@ -97,11 +97,7 @@ function InlineTestBar({
       </div>
 
       <p className="text-[11px] text-[#5a6a82] leading-relaxed">
-        {selectedTestHour === '6' || selectedTestHour === '18'
-          ? 'Master Slot: Generates the comprehensive Excel report containing all leads in the CRM database.'
-          : selectedTestHour === 'current'
-          ? 'Current Slot: Evaluates leads based on current live clock time.'
-          : '3-Hour Delta Slot: Queries leads captured strictly within this 3-hour window.'}
+        {selectedTestHour === 'current' ? 'Current Slot: the last 3 hours up to now.' : 'Test uses the fixed 3-hour window shown. Real reports also cover any slots the person did not pick.'}
       </p>
     </div>
   )

@@ -34,7 +34,6 @@ export async function GET(request: Request) {
   }
 
   const db = createServiceClient()
-  const { start, end } = windowForSlot(date, slot)
   const slotKey = `${date}T${slot}`
 
   const [{ data: emails }, { data: phones }] = await Promise.all([
@@ -49,9 +48,8 @@ export async function GET(request: Request) {
   ].filter(j => j.times.includes(slot))
 
   // Built once for everybody: the report numbers and the Excel files
-  let report: LeadReportData | null = null
-  let reportFile: ReportFile | null = null
-  let masterFile: ReportFile | null = null
+  // One report per distinct window (people who skip slots have a longer window)
+  const built = new Map<string, { report: LeadReportData; file?: ReportFile; master?: ReportFile }>()
   const results: { channel: string; to: string; status: string; error?: string }[] = []
 
   for (const job of jobs) {
@@ -62,15 +60,19 @@ export async function GET(request: Request) {
     if (claimErr || !claimed) { results.push({ channel: job.channel, to: mask(job.to), status: 'already_sent' }); continue }
 
     try {
-      if (!report) report = await buildLeadReport(db, start, end)
+      const { start, end } = windowForSlot(date, slot, job.times)
+      const key = start.toISOString()
+      let b = built.get(key)
+      if (!b) { b = { report: await buildLeadReport(db, start, end) }; built.set(key, b) }
+      const report = b.report
       const withMaster = job.master.includes(slot)
 
       if (job.channel === 'email') {
         const names = reportFileNames(report)
-        if (!reportFile) reportFile = { filename: names.report, content: await buildReportWorkbook(db, start, end) }
+        if (!b.file) b.file = { filename: names.report, content: await buildReportWorkbook(db, start, end) }
         // The master report (every lead so far) can be large: only built when someone ticked it for this slot
-        if (withMaster && !masterFile) masterFile = { filename: names.master, content: await buildReportWorkbook(db, start, end, true) }
-        await sendReportEmail(job.to, report, false, withMaster && masterFile ? [reportFile, masterFile] : [reportFile])
+        if (withMaster && !b.master) b.master = { filename: names.master, content: await buildReportWorkbook(db, start, end, true) }
+        await sendReportEmail(job.to, report, false, withMaster && b.master ? [b.file, b.master] : [b.file])
       } else {
         await sendReportWhatsApp(job.to, report, withMaster)
       }
