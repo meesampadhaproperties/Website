@@ -950,27 +950,33 @@ export default function InboxDashboardClient({
     }).sort((a, b) => new Date(b.lastActive || b.created_at).getTime() - new Date(a.lastActive || a.created_at).getTime());
   }, [leads, availableForms]);
 
-  // Track read/opened leads in localStorage for live unread notification tracking
-  const [viewedLeadIds, setViewedLeadIds] = useState<Set<string>>(() => {
-    if (typeof window === 'undefined') return new Set();
+  // Track read/opened leads in localStorage for live unread notification tracking.
+  // Loaded in useEffect after hydration so SSR and initial client HTML always match.
+  const [hasHydrated, setHasHydrated] = useState(false);
+  const [viewedLeadIds, setViewedLeadIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
     try {
       const saved = localStorage.getItem('crm_viewed_inbox_lead_ids');
-      return saved ? new Set(JSON.parse(saved)) : new Set();
+      if (saved) setViewedLeadIds(new Set(JSON.parse(saved)));
     } catch {
-      return new Set();
+      // ignore localStorage read errors
+    } finally {
+      setHasHydrated(true);
     }
-  });
+  }, []);
 
   // Calculate live unread count (leads with status 'new' or unset that haven't been opened yet)
   const unreadLeadsCount = useMemo(() => {
+    if (!hasHydrated) return 0;
     return processedLeads.filter(l => (l.status === 'new' || !l.status) && !viewedLeadIds.has(l.id)).length;
-  }, [processedLeads, viewedLeadIds]);
+  }, [hasHydrated, processedLeads, viewedLeadIds]);
 
   // Keep the Sidebar badge in sync with the GLOBAL unread count whenever visible data changes.
   // (Previously this pushed the page-local count, so filters/pagination corrupted the badge.)
   useEffect(() => {
-    refreshSidebarBadge();
-  }, [unreadLeadsCount]);
+    if (hasHydrated) refreshSidebarBadge();
+  }, [hasHydrated, unreadLeadsCount]);
 
   const markLeadViewed = (leadId: string) => {
     if (!viewedLeadIds.has(leadId)) {
@@ -1136,14 +1142,14 @@ export default function InboxDashboardClient({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-xl md:text-2xl font-bold text-[#0f1d33] flex flex-wrap items-center gap-2.5">
-              <div className="relative w-9 h-9 rounded-xl bg-[#0f1d33] flex items-center justify-center text-white shadow-xs">
+              <span className="relative inline-flex w-9 h-9 rounded-xl bg-[#0f1d33] items-center justify-center text-white shadow-xs">
                 <Inbox className="h-5 w-5 text-white" />
                 {unreadLeadsCount > 0 && (
                   <span className="absolute -top-1.5 -right-2 px-1 min-w-[17px] h-4 flex items-center justify-center rounded-full text-[9px] font-black bg-red-500 text-white shadow-xs border border-white leading-none">
                     {unreadLeadsCount > 99 ? '99+' : unreadLeadsCount}
                   </span>
                 )}
-              </div>
+              </span>
               <span>Inbox</span>
               {unreadLeadsCount > 0 && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-50 text-red-600 border border-red-200 shadow-2xs">
@@ -1319,7 +1325,7 @@ export default function InboxDashboardClient({
               <tbody className="divide-y divide-[#e8ecf2]">
                 {processedLeads.length > 0 ? (
                   processedLeads.map((lead) => {
-                    const isUnread = (lead.status === 'new' || !lead.status) && !viewedLeadIds.has(lead.id);
+                    const isUnread = hasHydrated && (lead.status === 'new' || !lead.status) && !viewedLeadIds.has(lead.id);
                     const wa = resolveWhatsAppLink(lead.phone, lead.name, lead.project || lead.property_interest);
                     const iconBtn = 'relative inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors shadow-2xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
                     return (
@@ -1486,7 +1492,7 @@ export default function InboxDashboardClient({
           <div className="lg:hidden flex flex-col divide-y divide-[#e8ecf2]">
             {processedLeads.length > 0 ? (
               processedLeads.map((lead) => {
-                const isMobileUnread = (lead.status === 'new' || !lead.status) && !viewedLeadIds.has(lead.id);
+                const isMobileUnread = hasHydrated && (lead.status === 'new' || !lead.status) && !viewedLeadIds.has(lead.id);
                 return (
                 <div 
                   key={`mobile-lead-${lead.id}`} 
