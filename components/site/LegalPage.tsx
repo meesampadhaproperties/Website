@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL } from '@/lib/site-config'
+import { CONTACT_EMAIL, SITE_CONTACT } from '@/lib/site-config'
 import { EnquirySection } from './EnquirySection'
 
 /** Shared layout for the Privacy Policy and Data Deletion pages: readable prose at phone width. */
@@ -17,11 +17,12 @@ export function LegalPage({ title, updated, children }: { title: string; updated
   )
 }
 
-/** The contact line used on both pages: the configured email, or a generic fallback. */
+/** Explicit, always-populated contact email & phone required for Meta App Review and DPDP compliance. */
 export function ContactLine() {
-  return CONTACT_EMAIL ? (
-    <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-  ) : (
-    <span>the contact details on this website</span>
+  const email = CONTACT_EMAIL || SITE_CONTACT.emails[0]
+  return (
+    <>
+      <a href={`mailto:${email}`}>{email}</a> or <a href={SITE_CONTACT.phoneHref}>{SITE_CONTACT.phone}</a>
+    </>
   )
 }
