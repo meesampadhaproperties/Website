@@ -166,6 +166,26 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
   const PROJECTS_PAGE_SIZE = 20
   const [projectPage, setProjectPage] = useState(1)
   useEffect(() => { setProjectPage(1) }, [searchQuery])
+  // Result of "Connect to Meta" (the Facebook login returns here with a short message in the address)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    const error = q.get('meta_error')
+    const connected = q.get('meta_connected')
+    if (!error && connected === null) return
+    if (error) {
+      toast.error('Could not connect to Meta', { description: error, duration: 12000 })
+    } else {
+      const n = Number(connected) || 0
+      const account = q.get('meta_account') || 'your Facebook account'
+      const noForms = Number(q.get('meta_no_forms')) || 0
+      const failed = Number(q.get('meta_failed')) || 0
+      toast.success(`Connected ${account}: ${n} page${n === 1 ? '' : 's'} added`, {
+        description: [noForms ? `${noForms} page${noForms === 1 ? ' has' : 's have'} no lead forms and ${noForms === 1 ? 'was' : 'were'} skipped.` : '', failed ? `${failed} could not be connected.` : '', 'Turn on the forms you want, and use Sync past leads to bring in older leads.'].filter(Boolean).join(' '),
+        duration: 12000,
+      })
+    }
+    window.history.replaceState(null, '', window.location.pathname)
+  }, [])
   useEffect(() => {
     const maxPage = Math.max(1, Math.ceil(filteredProjects.length / PROJECTS_PAGE_SIZE))
     if (projectPage > maxPage) setProjectPage(maxPage)
@@ -468,12 +488,12 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
             Showing <span className="font-bold text-[#0f1d33]">{filteredProjects.length}</span> of {projects.length} clients
           </div>
           {canEdit && (
-          <button
-            onClick={handleOpenCreate}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0f1d33] hover:bg-[#1a2d4c] rounded-lg transition-colors shadow-xs cursor-pointer shrink-0"
+          <a
+            href="/api/auth/meta/connect"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1877f2] hover:bg-[#1666d3] rounded-lg transition-colors shadow-xs cursor-pointer shrink-0"
           >
-            <Plus className="h-4 w-4" /> Add Client Project
-          </button>
+            <Plus className="h-4 w-4" /> Connect to Meta
+          </a>
           )}
         </div>
       </div>
@@ -485,16 +505,16 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
             <Building2 className="h-10 w-10 text-[#cbd5e1] mx-auto mb-3" />
             <h3 className="text-sm font-semibold text-[#0f1d33]">No projects found</h3>
             <p className="text-xs text-[#5a6a82] mt-1">
-              {searchQuery ? 'Try clearing your search query.' : 'Create your first project to start onboarding clients and syncing ad forms.'}
+              {searchQuery ? 'Try clearing your search query.' : 'Press Connect to Meta, log in with your Facebook account, and your pages and lead forms are added here.'}
             </p>
             {!searchQuery && (
               canEdit ? (
-              <button
-                onClick={handleOpenCreate}
+              <a
+                href="/api/auth/meta/connect"
                 className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0f1d33] bg-[#f7f8fa] border border-[#e8ecf2] rounded-lg hover:bg-[#e8ecf2] transition-colors"
               >
-                <Plus className="h-3.5 w-3.5" /> Create Project
-              </button>
+                <Plus className="h-3.5 w-3.5" /> Connect to Meta
+              </a>
               ) : null
             )}
           </div>
