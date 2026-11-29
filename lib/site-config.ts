@@ -39,6 +39,10 @@ export function getConfiguredSiteUrl(): string {
  * Resolution order: configured URL → the request's own host → localhost (development only).
  * Never silently produces a localhost link in production.
  */
+/** The real public address, used for search engines (sitemap, robots, canonical links). Falls back to the live domain so it works even if the env setting is missing. */
+export const PUBLIC_SITE_URL_FALLBACK = 'https://meesampadha.com'
+export const getSeoSiteUrl = () => getConfiguredSiteUrl() || PUBLIC_SITE_URL_FALLBACK
+
 export function resolveSiteUrl(host?: string | null, proto?: string | null): string {
   const configured = getConfiguredSiteUrl()
   if (configured) return configured

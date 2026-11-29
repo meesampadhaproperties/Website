@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Analytics } from '@vercel/analytics/next'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 import { Bricolage_Grotesque, Figtree } from 'next/font/google'
-import { SITE_BRAND, SITE_CONTACT, SOCIAL_LINKS, getConfiguredSiteUrl } from '@/lib/site-config'
+import { SITE_BRAND, SITE_CONTACT, SOCIAL_LINKS, getSeoSiteUrl } from '@/lib/site-config'
 import { SiteHeader } from '@/components/site/SiteHeader'
 import { SiteFooter } from '@/components/site/SiteFooter'
 import { WhatsAppFab } from '@/components/site/WhatsAppFab'
@@ -12,7 +12,7 @@ import { LazyEnquiryPopup } from '@/components/site/LazyEnquiryPopup'
 const display = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-display', display: 'swap' })
 const body = Figtree({ subsets: ['latin'], variable: '--font-body', display: 'swap' })
 
-const siteUrl = getConfiguredSiteUrl()
+const siteUrl = getSeoSiteUrl()
 
 // Defaults for every public page; individual pages override title/description.
 export const metadata: Metadata = {

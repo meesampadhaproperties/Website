@@ -4,7 +4,7 @@
  * Six fixed slots a day. Each report covers the time since the PREVIOUS slot:
  *   6 AM  → yesterday 9 PM – today 6 AM      9 AM → 6 AM – 9 AM      12 PM → 9 AM – 12 PM
  *   3 PM  → 12 PM – 3 PM                     6 PM → 3 PM – 6 PM      9 PM  → 6 PM – 9 PM
- * Windows never overlap and never leave a gap, whichever slots a person has picked.
+ * Windows never overlap and never leave a gap: if a person skips slots, their next report also covers the skipped time.
  */
 
 export const REPORT_SLOTS = ['06:00', '09:00', '12:00', '15:00', '18:00', '21:00'] as const
@@ -26,11 +26,16 @@ export function istToUtc(date: string, hhmm: string): Date {
 
 const addDays = (date: string, days: number) => new Date(new Date(`${date}T00:00:00Z`).getTime() + days * 86400000).toISOString().slice(0, 10)
 
-/** The window a slot reports on: from the previous slot (yesterday's last slot for the first one) to this slot. */
-export function windowForSlot(date: string, slot: string): { start: Date; end: Date } {
-  const i = (REPORT_SLOTS as readonly string[]).indexOf(slot)
+/**
+ * The window a slot reports on: from the recipient's PREVIOUS selected slot (yesterday's last one for the first) to this slot.
+ * With no `selected` list, all six slots count. So if someone picks only 6 AM and 6 PM, the 6 PM report covers 6 AM to 6 PM
+ * and the 6 AM report covers yesterday 6 PM to 6 AM: nothing is ever left out. With a single slot the window is 24 hours.
+ */
+export function windowForSlot(date: string, slot: string, selected?: readonly string[]): { start: Date; end: Date } {
+  const all = selected && selected.length ? [...new Set([...selected, slot])].filter((s) => (REPORT_SLOTS as readonly string[]).includes(s)).sort() : [...REPORT_SLOTS]
+  const i = all.indexOf(slot)
   const end = istToUtc(date, slot)
-  const start = i > 0 ? istToUtc(date, REPORT_SLOTS[i - 1]) : istToUtc(addDays(date, -1), REPORT_SLOTS[REPORT_SLOTS.length - 1])
+  const start = i > 0 ? istToUtc(date, all[i - 1]) : istToUtc(addDays(date, -1), all[all.length - 1])
   return { start, end }
 }
 
