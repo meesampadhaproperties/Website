@@ -483,3 +483,5 @@ A_Credential/
 tests/
 AGENTS.md
 scripts/
+.claude/
+.mcp.json
