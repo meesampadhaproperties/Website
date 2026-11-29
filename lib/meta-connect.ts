@@ -2,6 +2,69 @@ import { revalidatePath } from 'next/cache'
 import { createServiceClient } from '@/lib/supabase/server'
 import { fetchPageLeadForms, subscribePageToLeadgenWebhook } from '@/lib/meta'
 
+/** Connects one Facebook Page to a CRM project: subscribes the leadgen webhook, saves the page token, discovers its lead forms. */
+export async function connectPageToProject(params: {
+  projectId: string
+  projectName: string
+  pageId: string
+  pageName: string
+  accessToken: string
+  metaAccountId?: string | null
+}): Promise<{ success: boolean; webhookSubscribed?: boolean; error?: string }> {
+  const supabaseAdmin = createServiceClient()
+
+  // 1. Subscribe the page to the leadgen webhook
+  let webhookSubscribed = false
+  try {
+    const subRes = await subscribePageToLeadgenWebhook(params.pageId, params.accessToken)
+    webhookSubscribed = subRes.success
+  } catch (subErr) {
+    console.warn('Webhook auto-subscription warning:', subErr)
+  }
+
+  // 2. Save the integration (one page per project)
+  const { error: intErr } = await supabaseAdmin
+    .from('project_integrations')
+    .upsert({
+      project_id: params.projectId,
+      provider: 'meta',
+      page_id: params.pageId,
+      page_name: params.pageName,
+      access_token: params.accessToken,
+      token_type: 'page',
+      is_connected: true,
+      webhook_subscribed: webhookSubscribed,
+      ...(params.metaAccountId ? { meta_account_id: params.metaAccountId } : {}),
+      last_synced_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'project_id' })
+  if (intErr) return { success: false, error: `Failed to save integration: ${intErr.message}` }
+
+  // 3. Auto-discover the page's lead forms
+  try {
+    const formsRes = await fetchPageLeadForms(params.pageId, params.accessToken)
+    if (formsRes.success && formsRes.forms.length > 0) {
+      const payload = formsRes.forms.map(f => ({
+        project_id: params.projectId,
+        project_name: params.projectName,
+        form_id: f.id,
+        name: f.name,
+        form_name: f.name,
+        is_active: f.status === 'ACTIVE',
+        status: f.status,
+        leads_count: f.leads_count || 0
+      }))
+      await supabaseAdmin.from('meta_forms').upsert(payload, { onConflict: 'form_id' })
+    }
+  } catch (fErr) {
+    console.warn('Auto form discovery warning:', fErr)
+  }
+
+  revalidatePath('/crm/meta')
+  revalidatePath('/crm/leads')
+  return { success: true, webhookSubscribed }
+}
+
 /**
  * INTERNAL (not a server action): persists a Meta Page connection for a client invite.
  * Only call with an access token obtained SERVER-SIDE (OAuth code exchange or stored pending pages).
@@ -28,75 +91,16 @@ export async function saveMetaConnection(params: {
       return { success: false, error: 'Invalid or already consumed invitation token.' }
     }
 
-    const projectId = record.project_id
     const projectName = (record.projects as any)?.name || params.pageName
+    const res = await connectPageToProject({
+      projectId: record.project_id, projectName, pageId: params.pageId, pageName: params.pageName, accessToken: params.accessToken,
+    })
+    if (!res.success) return { success: false, error: res.error }
 
-    // 2. Subscribe page to leadgen webhook
-    let webhookSubscribed = false
-    try {
-      const subRes = await subscribePageToLeadgenWebhook(params.pageId, params.accessToken)
-      webhookSubscribed = subRes.success
-    } catch (subErr) {
-      console.warn('Webhook auto-subscription warning:', subErr)
-    }
+    // Mark token as consumed
+    await supabaseAdmin.from('client_connect_tokens').update({ used_at: new Date().toISOString() }).eq('id', record.id)
 
-    // 3. Upsert into project_integrations
-    const { error: intErr } = await supabaseAdmin
-      .from('project_integrations')
-      .upsert({
-        project_id: projectId,
-        provider: 'meta',
-        page_id: params.pageId,
-        page_name: params.pageName,
-        access_token: params.accessToken,
-        token_type: 'page',
-        is_connected: true,
-        webhook_subscribed: webhookSubscribed,
-        last_synced_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'project_id' })
-
-    if (intErr) {
-      return { success: false, error: `Failed to save integration: ${intErr.message}` }
-    }
-
-    // 4. Mark token as consumed
-    await supabaseAdmin
-      .from('client_connect_tokens')
-      .update({ used_at: new Date().toISOString() })
-      .eq('id', record.id)
-
-    // 5. Auto-discover forms from Meta
-    try {
-      const formsRes = await fetchPageLeadForms(params.pageId, params.accessToken)
-      if (formsRes.success && formsRes.forms.length > 0) {
-        const payload = formsRes.forms.map(f => ({
-          project_id: projectId,
-          project_name: projectName,
-          form_id: f.id,
-          name: f.name,
-          form_name: f.name,
-          is_active: f.status === 'ACTIVE',
-          status: f.status,
-          leads_count: f.leads_count || 0
-        }))
-
-        await supabaseAdmin
-          .from('meta_forms')
-          .upsert(payload, { onConflict: 'form_id' })
-      }
-    } catch (fErr) {
-      console.warn('Auto form discovery warning:', fErr)
-    }
-
-    revalidatePath('/crm/meta')
-    revalidatePath('/crm/leads')
-
-    return {
-      success: true,
-      pageName: params.pageName,
-      webhookSubscribed
-    }
+    return { success: true, pageName: params.pageName, webhookSubscribed: res.webhookSubscribed }
   } catch (err: any) {
     return { success: false, error: err.message || 'Failed to complete connection' }
   }
