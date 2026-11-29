@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, Upload, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, RefreshCw, AlertTriangle, Loader2, FolderKanban, FileCheck2, FileX2, ChevronDown, Phone, Calendar, SlidersHorizontal } from 'lucide-react'
+import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, Upload, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, RefreshCw, AlertTriangle, Loader2, FolderKanban, FileCheck2, FileX2, ChevronDown, Phone, Calendar, SlidersHorizontal } from 'lucide-react'
 
 
 import { createClient } from '@/lib/supabase/client'
@@ -22,7 +22,7 @@ import { getEnquiryTypeOptions } from '../modules/enquiry-type-actions'
 import { EnquiryBadge, EnquiryHistoryDialog } from '@/components/EnquiryHistory'
 import LeadProjectChips from '@/components/LeadProjectChips'
 import { FormProjectSelect } from '@/components/FormProjectSelect'
-import { whatsappBubble } from '@/lib/whatsapp-activity'
+import WhatsAppActivityModal from '@/components/WhatsAppActivityModal'
 import { 
   getIstCurrentDateString, 
   getIstYesterdayDateString, 
@@ -221,21 +221,12 @@ export default function LeadsClient({
   const [whatsappLead, setWhatsappLead] = useState<any | null>(null)
   const [whatsappActivities, setWhatsappActivities] = useState<any[]>([])
   const [isLoadingActivities, setIsLoadingActivities] = useState(false)
-  const messagesEndRef = useRef<HTMLDivElement>(null)
 
   // Delete Confirmation Modals State
   const [leadToDelete, setLeadToDelete] = useState<any | null>(null)
   const [isDeletingLead, setIsDeletingLead] = useState(false)
   const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false)
   const [isBulkDeleting, setIsBulkDeleting] = useState(false)
-
-  useEffect(() => {
-    if (isWhatsappHistoryOpen && whatsappLead && !isLoadingActivities && whatsappActivities.length > 0) {
-      setTimeout(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-      }, 80)
-    }
-  }, [isWhatsappHistoryOpen, whatsappLead, isLoadingActivities, whatsappActivities])
   
   // Bulk Selection State
   // Bulk Selection State
@@ -526,24 +517,23 @@ export default function LeadsClient({
     setWhatsappActivities([])
   }
 
-  // Global Escape key listener to close modals
+  // Global Escape key listener to close modals (WhatsAppActivityModal handles its own Escape/scroll lock)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (leadToDelete) setLeadToDelete(null)
         if (isBulkDeleteModalOpen) setIsBulkDeleteModalOpen(false)
         if (isModalOpen) closeModal()
-        if (isWhatsappHistoryOpen) closeWhatsappHistory()
         if (isMetaSettingsOpen) setIsMetaSettingsOpen(false)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [leadToDelete, isBulkDeleteModalOpen, isModalOpen, isWhatsappHistoryOpen, isMetaSettingsOpen])
+  }, [leadToDelete, isBulkDeleteModalOpen, isModalOpen, isMetaSettingsOpen])
 
   // Prevent background scrolling when modal overlays are active
   useEffect(() => {
-    const anyModalOpen = Boolean(leadToDelete || isBulkDeleteModalOpen || isModalOpen || isWhatsappHistoryOpen || isMetaSettingsOpen)
+    const anyModalOpen = Boolean(leadToDelete || isBulkDeleteModalOpen || isModalOpen || isMetaSettingsOpen)
     if (anyModalOpen) {
       const orig = document.body.style.overflow
       document.body.style.overflow = 'hidden'
@@ -551,7 +541,7 @@ export default function LeadsClient({
         document.body.style.overflow = orig
       }
     }
-  }, [leadToDelete, isBulkDeleteModalOpen, isModalOpen, isWhatsappHistoryOpen, isMetaSettingsOpen])
+  }, [leadToDelete, isBulkDeleteModalOpen, isModalOpen, isMetaSettingsOpen])
 
   const toggleSelectAll = () => {
     if (selectedLeadIds.length === filteredLeads.length && filteredLeads.length > 0) {
@@ -2121,73 +2111,12 @@ export default function LeadsClient({
 
       {/* WhatsApp History Modal */}
       {isWhatsappHistoryOpen && whatsappLead && (
-        <div 
-          onClick={(e) => { if (e.target === e.currentTarget) closeWhatsappHistory() }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 p-4"
-        >
-          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between mb-6 pb-4 border-b border-[#e8ecf2]">
-              <div className="flex items-center gap-3">
-                <div className="bg-green-100 p-2 rounded-full text-green-600">
-                  <MessageCircle className="w-6 h-6" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold text-[#0f1d33]">WhatsApp Activity</h2>
-                  <p className="text-sm text-[#5a6a82]">{whatsappLead.name} ({whatsappLead.phone})</p>
-                </div>
-              </div>
-              <button aria-label="Close WhatsApp activity" onClick={closeWhatsappHistory} className="text-[#5a6a82] hover:text-[#0f1d33] p-1.5 rounded-lg hover:bg-[#f3f5f8] transition-colors">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <p className="text-sm text-[#5a6a82] mb-4">Chat history and bot interactions for this lead.</p>
-            <div className="flex-1 overflow-y-auto p-4 bg-[#efeae2] flex flex-col relative rounded-lg border border-[#e8ecf2]">
-              <div className="relative z-10 flex flex-col gap-3 pb-4">
-              {isLoadingActivities ? (
-                <div className="text-center py-8 text-[#5a6a82]">Loading history...</div>
-              ) : whatsappActivities.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 text-[#5a6a82]">
-                  <MessageCircle className="h-10 w-10 text-[#5a6a82]/30 mb-3" />
-                  <p>No messages recorded yet.</p>
-                </div>
-              ) : (
-                whatsappActivities.map((activity, idx) => {
-                  const time = new Date(activity.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true });
-                  const bubble = whatsappBubble(activity);
-
-                  // Customer on the left (white), the business bot on the right (green), like the WhatsApp Business app
-                  if (bubble.side === 'customer' || bubble.side === 'bot') {
-                    const mine = bubble.side === 'bot';
-                    return (
-                      <div key={activity.id || idx} className={`flex flex-col max-w-[85%] mt-1 ${mine ? 'items-end self-end' : 'items-start self-start'}`}>
-                        <div className={`px-3 pt-2 pb-1.5 rounded-lg shadow-sm text-sm border text-[#111b21] ${mine ? 'bg-[#d9fdd3] border-[#c3e8bd] rounded-tr-none' : 'bg-white border-[#e8ecf2] rounded-tl-none'}`}>
-                          <span className={`block mb-0.5 text-[11px] font-bold leading-tight ${mine ? 'text-[#025c4c]' : 'text-[#1e3a5f]'}`}>
-                            {mine ? 'WhatsApp bot' : (whatsappLead.name || 'Customer')}
-                          </span>
-                          <div className="whitespace-pre-wrap break-words leading-snug">{bubble.text}</div>
-                          <div className="mt-1 text-right text-[10px] text-[#667781]">{time}</div>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (bubble.side === 'hidden') return null;
-                  // Anything else in the lead's history (enquiries, status changes, emails) is a small grey note
-                  return (
-                    <div key={activity.id || idx} className="flex justify-center my-2">
-                      <div className="max-w-[90%] bg-[#f3f5f8] text-[#5a6a82] px-3 py-1.5 rounded-2xl text-[11px] font-medium shadow-sm border border-[#e8ecf2] text-center break-words">
-                        {bubble.text} • {time}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-              <div ref={messagesEndRef} />
-              </div>
-            </div>
-          </div>
-        </div>
+        <WhatsAppActivityModal
+          lead={whatsappLead}
+          activities={whatsappActivities}
+          isLoading={isLoadingActivities}
+          onClose={closeWhatsappHistory}
+        />
       )}
 
       {/* Meta Settings Modal */}
