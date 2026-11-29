@@ -6,11 +6,10 @@ import { X } from 'lucide-react'
 import { EnquiryForm } from './EnquiryForm'
 
 const SHOW_AFTER_MS = 3200   // splash screen ends at ~1.7s, then a short breather
-const DONE_KEY = 'ms-enquiry-sent'
 const SEARCH_ENGINE = /(^|\.)(google|bing|duckduckgo|yahoo|yandex|baidu|ecosia)\./i
 
 // Enquiry pop-up: opens a moment after the splash on every full page load/refresh. Closeable with X, Esc or a click outside.
-// Not shown on /enquiry (the form is already the page), to visitors arriving from a search engine, or again in the same tab after a successful enquiry.
+// Not shown on /enquiry (the form is already the page) or to visitors arriving from a search engine. It comes back on every refresh, even after an enquiry was sent.
 export function EnquiryPopup() {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
@@ -19,7 +18,6 @@ export function EnquiryPopup() {
 
   useEffect(() => {
     if (shownOnce.current || pathname === '/enquiry') return
-    try { if (sessionStorage.getItem(DONE_KEY)) return } catch {}
     // Google penalises pop-ups shown to people landing from search results, so skip them for those visitors.
     try { if (document.referrer && SEARCH_ENGINE.test(new URL(document.referrer).hostname)) return } catch {}
     const t = setTimeout(() => { shownOnce.current = true; setOpen(true) }, SHOW_AFTER_MS)
@@ -27,7 +25,6 @@ export function EnquiryPopup() {
   }, [pathname])
 
   const close = useCallback(() => setOpen(false), [])
-  const onSuccess = useCallback(() => { try { sessionStorage.setItem(DONE_KEY, '1') } catch {} }, [])
 
   useEffect(() => {
     if (!open) return
@@ -50,7 +47,7 @@ export function EnquiryPopup() {
         </button>
         <h2 id="popup-title" className="pr-10 font-display text-2xl font-semibold tracking-tight">Looking for a property?</h2>
         <p className="mb-5 mt-2 text-white/70">Leave your details and an agent will contact you.</p>
-        <EnquiryForm onSuccess={onSuccess} />
+        <EnquiryForm />
       </div>
     </div>
   )
