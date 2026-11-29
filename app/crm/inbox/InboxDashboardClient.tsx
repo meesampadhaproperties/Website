@@ -27,6 +27,7 @@ import { toast } from 'sonner'
 import { getInboxLeadsWithActivity, getInboxLeadActivities, type InboxDateRange } from './actions'
 import { updateLeadStatus } from '../leads/actions'
 import { formatMetaAnswerValue } from '@/lib/meta'
+import { SMS_ENABLED, SMS_DISABLED_MESSAGE } from '@/lib/sms'
 import FollowUpButton from '@/components/FollowUpButton'
 import FollowUpDialog from '@/components/FollowUpDialog'
 import WhatsAppActivityModal from '@/components/WhatsAppActivityModal'
@@ -1397,9 +1398,25 @@ export default function InboxDashboardClient({
                       <td className="px-3 py-3">
                         <div className="flex flex-wrap items-center justify-end gap-1.5">
                           {canMessage && (
-                            <button type="button" onClick={(e) => { e.stopPropagation(); setComposer({ leads: [lead], channel: 'sms' }); }}
-                              disabled={!lead.phone} title={lead.phone ? 'Send SMS' : 'No phone number'} aria-label="Send SMS"
-                              className={`${iconBtn} ${lead.phone ? 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-600 hover:text-white hover:border-sky-600' : 'border-gray-200 bg-gray-50 text-gray-400 opacity-60 cursor-not-allowed hover:bg-gray-50 hover:text-gray-400 hover:border-gray-200'}`}>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!SMS_ENABLED) return void toast.info(SMS_DISABLED_MESSAGE);
+                                setComposer({ leads: [lead], channel: 'sms' });
+                              }}
+                              disabled={SMS_ENABLED && !lead.phone}
+                              title={!SMS_ENABLED ? SMS_DISABLED_MESSAGE : (lead.phone ? 'Send SMS' : 'No phone number')}
+                              aria-label={!SMS_ENABLED ? 'SMS is disabled' : 'Send SMS'}
+                              aria-disabled={!SMS_ENABLED || undefined}
+                              className={`${iconBtn} ${
+                                !SMS_ENABLED
+                                  ? 'border-[#e8ecf2] bg-[#f3f5f8] text-[#8a99ad] opacity-75'
+                                  : lead.phone
+                                    ? 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-600 hover:text-white hover:border-sky-600'
+                                    : 'border-gray-200 bg-gray-50 text-gray-400 opacity-60 cursor-not-allowed hover:bg-gray-50 hover:text-gray-400 hover:border-gray-200'
+                              }`}
+                            >
                               <Smartphone className="h-4 w-4" />
                             </button>
                           )}
@@ -1553,10 +1570,20 @@ export default function InboxDashboardClient({
                     {canMessage && (
                       <button
                         type="button"
-                        onClick={(e) => { e.stopPropagation(); if (lead.phone) setComposer({ leads: [lead], channel: 'sms' }); }}
-                        disabled={!lead.phone}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 px-3 rounded-lg text-xs font-semibold bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 hover:border-sky-600 transition-all shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
-                        title={lead.phone ? 'Send SMS' : 'No phone number for SMS'}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!SMS_ENABLED) return void toast.info(SMS_DISABLED_MESSAGE);
+                          if (lead.phone) setComposer({ leads: [lead], channel: 'sms' });
+                        }}
+                        disabled={SMS_ENABLED && !lead.phone}
+                        aria-disabled={!SMS_ENABLED || undefined}
+                        aria-label={!SMS_ENABLED ? 'SMS is disabled' : 'Send SMS'}
+                        className={`inline-flex min-h-[40px] items-center gap-1.5 px-3 rounded-lg text-xs font-semibold transition-all shadow-2xs ${
+                          !SMS_ENABLED
+                            ? 'border border-[#e8ecf2] bg-[#f3f5f8] text-[#8a99ad] opacity-75'
+                            : 'bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 hover:border-sky-600 disabled:opacity-50 disabled:cursor-not-allowed'
+                        }`}
+                        title={!SMS_ENABLED ? SMS_DISABLED_MESSAGE : (lead.phone ? 'Send SMS' : 'No phone number for SMS')}
                       >
                         <Smartphone className="h-3.5 w-3.5" />
                         <span>SMS</span>
