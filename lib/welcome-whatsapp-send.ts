@@ -3,15 +3,20 @@ import { createServiceClient } from './supabase/server'
 import { findLeadsByPhone } from './lead-phone'
 import { COMPANY_NAME } from './site-config'
 import { windowStart } from './whatsapp-window'
-import { BULK_TEMPLATE_NAME, sendWhatsAppTemplate, sendWhatsAppText, whatsappCredentialsConfigured } from './whatsapp-bot'
+import {
+  BULK_TEMPLATE_NAME,
+  botWelcomeMenuText,
+  sendWhatsAppTemplate,
+  sendWhatsAppWelcomeMenu,
+  whatsappCredentialsConfigured,
+} from './whatsapp-bot'
 import {
   WELCOME_WHATSAPP_KEY,
-  WelcomeWhatsAppChannel,
   WelcomeWhatsAppConfig,
+  botWelcomeTemplateBody,
   firstNameOf,
   formatAutoWelcomeActivityText,
   normalizeWelcomeWhatsAppConfig,
-  renderWelcomeWhatsAppMessage,
   shouldSendWelcomeWhatsApp,
 } from './welcome-whatsapp'
 
@@ -36,8 +41,7 @@ export async function loadCrmCompanyName(db = createServiceClient()): Promise<st
 }
 
 export async function sendWelcomeWhatsAppToLead(
-  leadId: string,
-  explicitChannel?: WelcomeWhatsAppChannel
+  leadId: string
 ): Promise<{ sent: boolean; reason?: string; error?: string }> {
   if (!leadId) return { sent: false, reason: 'missing_lead' }
   if (!whatsappCredentialsConfigured()) return { sent: false, reason: 'not_configured' }
@@ -48,13 +52,13 @@ export async function sendWelcomeWhatsAppToLead(
   const db = createServiceClient()
   const { data: lead } = await db
     .from('leads')
-    .select('id, name, phone, project, source_page, form_id')
+    .select('id, name, phone, source_page')
     .eq('id', leadId)
     .maybeSingle()
 
   if (!lead) return { sent: false, reason: 'missing_lead' }
 
-  const decision = shouldSendWelcomeWhatsApp(lead, cfg, explicitChannel)
+  const decision = shouldSendWelcomeWhatsApp(lead, cfg)
   if ('reason' in decision) return { sent: false, reason: decision.reason }
   if (!decision.ok) return { sent: false, reason: 'blocked' }
 
@@ -92,18 +96,20 @@ export async function sendWelcomeWhatsAppToLead(
 
   const companyName = await loadCrmCompanyName(db)
   const firstName = firstNameOf(lead.name)
-  const bodyText = renderWelcomeWhatsAppMessage(cfg, lead, companyName)
-  const activityText = formatAutoWelcomeActivityText(firstName, bodyText)
   const to = decision.phoneKey.slice(1)
   const now = new Date().toISOString()
 
+  const bodyText = botWelcomeTemplateBody(companyName)
+  const activityText = hasOpenWindow
+    ? botWelcomeMenuText(companyName)
+    : formatAutoWelcomeActivityText(firstName, bodyText)
+
   const res = hasOpenWindow
-    ? await sendWhatsAppText(to, activityText)
+    ? await sendWhatsAppWelcomeMenu(to, companyName)
     : await sendWhatsAppTemplate(to, firstName, bodyText)
 
   const activityMeta = {
     _auto_welcome: true,
-    channel: decision.channel,
     paid_template: !hasOpenWindow,
     template: hasOpenWindow ? null : BULK_TEMPLATE_NAME,
     source_page: lead.source_page || null,
@@ -131,13 +137,10 @@ export async function sendWelcomeWhatsAppToLead(
 }
 
 /** Runs after the response returns so Website, Meta and Add-Lead saves stay instant. */
-export function queueWelcomeWhatsApp(
-  leadId: string | null | undefined,
-  channel?: WelcomeWhatsAppChannel
-): void {
+export function queueWelcomeWhatsApp(leadId: string | null | undefined): void {
   if (!leadId) return
   after(() =>
-    sendWelcomeWhatsAppToLead(leadId, channel).catch((err) => {
+    sendWelcomeWhatsAppToLead(leadId).catch((err) => {
       console.error('[welcome-whatsapp] background send failed:', err)
     })
   )

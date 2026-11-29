@@ -71,7 +71,7 @@ export async function submitEnquiry(_prev: EnquiryState, formData: FormData): Pr
       if (error || !data) throw new Error(error?.message || 'Insert failed')
       leadId = data.id
       queueWelcomeEmail(leadId) // only sends when the Welcome email is switched on in CRM → Modules
-      queueWelcomeWhatsApp(leadId, 'website') // only sends when Auto WhatsApp Welcome is switched on in CRM → Modules
+      queueWelcomeWhatsApp(leadId) // only sends when Auto WhatsApp Welcome is switched on in CRM → Modules
     }
     await db.from('lead_activities').insert({
       lead_id: leadId, activity_type: 'website_enquiry',

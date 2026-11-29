@@ -7,34 +7,31 @@ import { BULK_TEMPLATE_NAME, sendWhatsAppTemplate, whatsappCredentialsConfigured
 import {
   WELCOME_WHATSAPP_KEY,
   WelcomeWhatsAppConfig,
-  firstNameOf,
+  botWelcomeTemplateBody,
   normalizeWelcomeWhatsAppConfig,
-  renderWelcomeWhatsAppMessage,
 } from '@/lib/welcome-whatsapp'
 import { loadCrmCompanyName, loadWelcomeWhatsAppConfig } from '@/lib/welcome-whatsapp-send'
 
 export async function getWelcomeWhatsAppAdmin(): Promise<
-  | { config: WelcomeWhatsAppConfig; configured: boolean; templateName: string; companyName: string }
-  | { error: string }
+  { enabled: boolean; configured: boolean; templateName: string } | { error: string }
 > {
   const auth = await checkActionAccess('modules', 'view')
   if (!auth.authorized) return { error: auth.error || 'Access denied' }
-  const [config, companyName] = await Promise.all([loadWelcomeWhatsAppConfig(), loadCrmCompanyName()])
+  const config = await loadWelcomeWhatsAppConfig()
   return {
-    config,
+    enabled: config.enabled,
     configured: whatsappCredentialsConfigured(),
     templateName: BULK_TEMPLATE_NAME,
-    companyName,
   }
 }
 
-export async function saveWelcomeWhatsApp(
-  raw: unknown
+export async function setWelcomeWhatsAppEnabled(
+  enabled: boolean
 ): Promise<{ success?: boolean; config?: WelcomeWhatsAppConfig; error?: string }> {
   const auth = await checkActionAccess('modules', 'edit')
   if (!auth.authorized) return { error: auth.error || 'Access denied' }
 
-  const config = normalizeWelcomeWhatsAppConfig(raw)
+  const config = normalizeWelcomeWhatsAppConfig({ enabled })
   if (config.enabled && !whatsappCredentialsConfigured()) {
     return { error: 'WhatsApp API credentials are not configured on the server yet.' }
   }
@@ -52,8 +49,7 @@ export async function saveWelcomeWhatsApp(
 }
 
 export async function sendWelcomeWhatsAppTest(
-  phone: string,
-  draft?: unknown
+  phone: string
 ): Promise<{ success?: boolean; message?: string; error?: string }> {
   const auth = await checkActionAccess('modules', 'edit')
   if (!auth.authorized) return { error: auth.error || 'Access denied' }
@@ -64,20 +60,15 @@ export async function sendWelcomeWhatsAppTest(
 
   const key = phoneMatchKey(phone)
   if (!key) {
-    return { error: 'Enter a valid 10-digit WhatsApp number (e.g. 9876543210).' }
+    return { error: 'Enter a valid 10-digit WhatsApp number (for example 9876543210).' }
   }
 
-  const [cfg, companyName] = await Promise.all([
-    draft !== undefined ? Promise.resolve(normalizeWelcomeWhatsAppConfig(draft)) : loadWelcomeWhatsAppConfig(),
-    loadCrmCompanyName(),
-  ])
-
-  const sampleLead = { name: 'Rohit', project: 'Sample Project' }
-  const bodyText = renderWelcomeWhatsAppMessage(cfg, sampleLead, companyName)
-  const res = await sendWhatsAppTemplate(key.slice(1), firstNameOf(sampleLead.name), bodyText)
+  const companyName = await loadCrmCompanyName()
+  const bodyText = botWelcomeTemplateBody(companyName)
+  const res = await sendWhatsAppTemplate(key.slice(1), 'Rohit', bodyText)
 
   if (!res.ok) {
     return { error: res.error || `Failed to send ${BULK_TEMPLATE_NAME} template.` }
   }
-  return { success: true, message: `Test message (${BULK_TEMPLATE_NAME}) sent to ${key}.` }
+  return { success: true, message: `Bot welcome test (${BULK_TEMPLATE_NAME}) sent to ${key}.` }
 }

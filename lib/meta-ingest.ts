@@ -147,7 +147,7 @@ export async function ingestMetaLead(db: any, p: IngestParams): Promise<{ outcom
   // Welcome email & WhatsApp only for fresh leads: syncing old leads (historical sync, reconcile) must never message people who enquired weeks ago
   if (Date.now() - new Date(submittedAt).getTime() < 24 * 60 * 60 * 1000) {
     queueWelcomeEmail(inserted.id)
-    queueWelcomeWhatsApp(inserted.id, 'meta')
+    queueWelcomeWhatsApp(inserted.id)
   }
   return { outcome: 'inserted', leadId: inserted.id }
 }

@@ -267,7 +267,7 @@ export async function createLead(formData: FormData): Promise<LeadSaveResult> {
     await supabase.from('lead_activities').insert(manualEnquiryActivity(data[0].id, details, auth.user, by, true, now))
   }
   queueWelcomeEmail(data?.[0]?.id)
-  queueWelcomeWhatsApp(data?.[0]?.id, 'manual')
+  queueWelcomeWhatsApp(data?.[0]?.id)
 
   revalidatePath('/crm/leads')
   return { success: true, data: data || [] }
