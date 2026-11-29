@@ -217,7 +217,7 @@ The live site is on Vercel. A push to `main` deploys automatically.
 
 ## 14. Branches and workflow
 
-`feature/*` → `develop` (staging) → `main` (live). Do not commit directly to `main`. See `AGENTS.md` for the full rules for contributors and AI agents.
+`feature/*` → `develop` (staging) → `main` (live). Do not commit directly to `main`.
 
 ## 15. Tests
 
