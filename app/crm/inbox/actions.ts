@@ -159,6 +159,29 @@ export async function getInboxLeadsWithActivity(
   return { data: formattedData, count: count || 0, error: null }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export async function getInboxLeadActivities(leadId: string) {
+  const auth = await checkActionAccess('inbox', 'view')
+  if (!auth.authorized) return { data: [], error: auth.error }
+  if (!UUID_RE.test(String(leadId || ''))) return { data: [], error: 'Invalid lead.' }
+
+  const supabase = createServiceClient() // guarded by checkActionAccess above; tables are server-only
+  const { data, error } = await supabase
+    .from('lead_activities')
+    .select('*')
+    .eq('lead_id', leadId)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+
+  if (error) {
+    console.error('Error fetching inbox lead activities:', error)
+    return { data: [], error: 'Failed to fetch activities' }
+  }
+
+  return { data: data || [], error: null }
+}
+
 export async function getInboxAnalytics() {
   const auth = await checkActionAccess('inbox', 'view')
   if (!auth.authorized) return { totalLeads: 0, totalInteractions: 0, totalCallbacks: 0 }

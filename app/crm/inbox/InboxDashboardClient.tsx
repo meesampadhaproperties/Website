@@ -16,6 +16,7 @@ import {
   ChevronDown,
   FilterX,
   MessageSquareText,
+  MessageCircle,
   Copy,
   Check,
   ExternalLink,
@@ -23,11 +24,12 @@ import {
   Smartphone
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { getInboxLeadsWithActivity, type InboxDateRange } from './actions'
+import { getInboxLeadsWithActivity, getInboxLeadActivities, type InboxDateRange } from './actions'
 import { updateLeadStatus } from '../leads/actions'
 import { formatMetaAnswerValue } from '@/lib/meta'
 import FollowUpButton from '@/components/FollowUpButton'
 import FollowUpDialog from '@/components/FollowUpDialog'
+import WhatsAppActivityModal from '@/components/WhatsAppActivityModal'
 import { activityLabel, isFollowUpActivity } from '@/lib/lead-status'
 import {
   INBOX_SOURCE_OPTIONS,
@@ -681,6 +683,9 @@ export default function InboxDashboardClient({
 }) {
   const [leads, setLeads] = useState(initialLeads)
   const [formDetailsLead, setFormDetailsLead] = useState<any | null>(null)
+  const [whatsappHistoryLead, setWhatsappHistoryLead] = useState<any | null>(null)
+  const [whatsappActivities, setWhatsappActivities] = useState<any[]>([])
+  const [isLoadingWhatsappActivities, setIsLoadingWhatsappActivities] = useState(false)
   const [copiedFeedback, setCopiedFeedback] = useState(false)
   
   // Filter States
@@ -879,14 +884,14 @@ export default function InboxDashboardClient({
   // Escape key dismiss & body scroll lock for Form Details modal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // The Follow up popup sits on top: Esc closes that one first
-      if (e.key === 'Escape' && formDetailsLead && !followUpLead) {
+      // Follow up and WhatsApp Activity popups sit on top: Esc closes those first
+      if (e.key === 'Escape' && formDetailsLead && !followUpLead && !whatsappHistoryLead) {
         setFormDetailsLead(null)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [formDetailsLead, followUpLead])
+  }, [formDetailsLead, followUpLead, whatsappHistoryLead])
 
   useEffect(() => {
     if (formDetailsLead) {
@@ -966,13 +971,10 @@ export default function InboxDashboardClient({
     refreshSidebarBadge();
   }, [unreadLeadsCount]);
 
-  // Open lead form details & immediately reduce notification count
-  const handleOpenLead = (lead: any) => {
-    setFormDetailsLead(lead);
-
-    if (!viewedLeadIds.has(lead.id)) {
+  const markLeadViewed = (leadId: string) => {
+    if (!viewedLeadIds.has(leadId)) {
       const nextSet = new Set(viewedLeadIds);
-      nextSet.add(lead.id);
+      nextSet.add(leadId);
       setViewedLeadIds(nextSet);
 
       try {
@@ -982,10 +984,46 @@ export default function InboxDashboardClient({
       }
 
       window.dispatchEvent(new CustomEvent('crm:inbox_read', {
-        detail: { leadId: lead.id }
+        detail: { leadId }
       }));
     }
   };
+
+  // Open lead form details & immediately reduce notification count
+  const handleOpenLead = (lead: any) => {
+    setFormDetailsLead(lead);
+    markLeadViewed(lead.id);
+  };
+
+  const closeWhatsappHistory = () => {
+    setWhatsappHistoryLead(null);
+    setWhatsappActivities([]);
+  };
+
+  // Open WhatsApp Activity conversation modal (same UI as Leads page) & mark lead viewed
+  const openWhatsappHistory = async (lead: any) => {
+    setFormDetailsLead(null);
+    markLeadViewed(lead.id);
+    setWhatsappHistoryLead(lead);
+    const cached = (lead.lead_activities || []).filter((a: any) => !isFollowUpActivity(a.activity_type));
+    setWhatsappActivities(cached);
+    setIsLoadingWhatsappActivities(cached.length === 0);
+    try {
+      const res = await getInboxLeadActivities(lead.id);
+      if (res.data) {
+        const filtered = res.data.filter((a: any) => !isFollowUpActivity(a.activity_type));
+        setWhatsappActivities(filtered);
+        setLeads(prev => prev.map(l => (l.id === lead.id ? { ...l, lead_activities: res.data } : l)));
+      }
+    } catch {
+      // Keep cached activities if refresh fails
+    } finally {
+      setIsLoadingWhatsappActivities(false);
+    }
+  };
+
+  const shouldOpenConversation = (lead: any) =>
+    selectedSource === 'whatsapp' || (Boolean(lead?.isWhatsApp) && !Boolean(lead?.isMeta));
 
   // Open direct WhatsApp chat with robust edge-case validation
   const handleOpenWhatsAppChat = (e: React.MouseEvent, lead: any) => {
@@ -1073,6 +1111,14 @@ export default function InboxDashboardClient({
         <EnquiryHistoryDialog lead={enquiryLead} onClose={() => setEnquiryLead(null)} />
       )}
       {composer && <MessageComposer leads={composer.leads} initialChannel={composer.channel} onClose={() => setComposer(null)} />}
+      {whatsappHistoryLead && (
+        <WhatsAppActivityModal
+          lead={whatsappHistoryLead}
+          activities={whatsappActivities}
+          isLoading={isLoadingWhatsappActivities}
+          onClose={closeWhatsappHistory}
+        />
+      )}
       {followUpLead && (
         <FollowUpDialog
           lead={followUpLead}
@@ -1282,7 +1328,7 @@ export default function InboxDashboardClient({
                       </td>
 
                       {/* Lead */}
-                      <td className="px-3 py-3 cursor-pointer" onClick={() => handleOpenLead(lead)}>
+                      <td className="px-3 py-3 cursor-pointer" onClick={() => shouldOpenConversation(lead) ? openWhatsappHistory(lead) : handleOpenLead(lead)}>
                         <div className="flex min-w-0 items-center gap-1.5">
                           <span className="truncate text-sm font-semibold text-[#0f1d33] hover:text-[#1e3a5f]" title={lead.name || ''}>{lead.name || 'Anonymous Lead'}</span>
                           {isUnread && <span className="h-2 w-2 shrink-0 rounded-full bg-red-500 animate-pulse" title="New unread lead" />}
@@ -1370,16 +1416,30 @@ export default function InboxDashboardClient({
                             className={`${iconBtn} ${wa.isValid ? 'border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-[#25D366] hover:text-white hover:border-[#25D366]' : 'border-gray-200 bg-gray-50 text-gray-400 opacity-60 cursor-not-allowed'}`}>
                             <WhatsAppIcon className="h-4 w-4" />
                           </button>
-                          <button type="button" onClick={() => handleOpenLead(lead)} title={lead.isWhatsApp && !lead.isMeta ? 'View WhatsApp inquiry details' : 'View form details'} aria-label={lead.isWhatsApp && !lead.isMeta ? 'View WhatsApp inquiry details' : 'View form details'}
-                            className={`${iconBtn} group border-[#d0e1fd] bg-[#eef4ff] text-[#2563eb] hover:bg-[#1e3a5f] hover:text-white hover:border-[#1e3a5f]`}>
-                            <MessageSquareText className="h-4 w-4" />
-                            {isUnread && (
-                              <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white shadow-xs"></span>
-                              </span>
-                            )}
-                          </button>
+                          {(() => {
+                            const isConv = shouldOpenConversation(lead);
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => isConv ? openWhatsappHistory(lead) : handleOpenLead(lead)}
+                                title={isConv ? 'WhatsApp conversation' : 'View form details'}
+                                aria-label={isConv ? 'WhatsApp conversation' : 'View form details'}
+                                className={`${iconBtn} group ${
+                                  isConv
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-[#1ea952] hover:text-white hover:border-[#1ea952]'
+                                    : 'border-[#d0e1fd] bg-[#eef4ff] text-[#2563eb] hover:bg-[#1e3a5f] hover:text-white hover:border-[#1e3a5f]'
+                                }`}
+                              >
+                                <MessageSquareText className="h-4 w-4" />
+                                {isUnread && (
+                                  <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white shadow-xs"></span>
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })()}
                         </div>
                       </td>
                     </tr>
@@ -1413,7 +1473,7 @@ export default function InboxDashboardClient({
                 return (
                 <div 
                   key={`mobile-lead-${lead.id}`} 
-                  onClick={() => handleOpenLead(lead)}
+                  onClick={() => shouldOpenConversation(lead) ? openWhatsappHistory(lead) : handleOpenLead(lead)}
                   className="p-4 flex flex-col gap-3 hover:bg-[#f8fafc] transition-colors cursor-pointer"
                 >
                   <div className="flex justify-between items-start gap-2">
@@ -1535,22 +1595,33 @@ export default function InboxDashboardClient({
                       );
                     })()}
 
-                    {/* View Details Button */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenLead(lead);
-                      }}
-                      className="relative inline-flex min-h-[40px] items-center gap-1.5 px-3 rounded-lg bg-[#eef4ff] hover:bg-[#1e3a5f] text-[#1e3a5f] hover:text-white border border-[#d0e1fd] hover:border-[#1e3a5f] transition-all shadow-2xs group cursor-pointer text-xs font-semibold"
-                      title={lead.isWhatsApp && !lead.isMeta ? 'View WhatsApp inquiry details' : 'View form details'}
-                      aria-label={lead.isWhatsApp && !lead.isMeta ? 'View WhatsApp inquiry details' : 'View form details'}
-                    >
-                      <MessageSquareText className="h-3.5 w-3.5 text-[#2563eb] group-hover:text-white transition-colors" />
-                      <span>View Details</span>
-                      {isMobileUnread && (
-                        <span className="w-2 h-2 rounded-full bg-red-500 shrink-0 animate-pulse ml-0.5" />
-                      )}
-                    </button>
+                    {/* View Conversation / Details Button */}
+                    {(() => {
+                      const isConv = shouldOpenConversation(lead);
+                      return (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (isConv) openWhatsappHistory(lead);
+                            else handleOpenLead(lead);
+                          }}
+                          className={`relative inline-flex min-h-[40px] items-center gap-1.5 px-3 rounded-lg transition-all shadow-2xs group cursor-pointer text-xs font-semibold ${
+                            isConv
+                              ? 'bg-emerald-50 hover:bg-[#1ea952] text-emerald-700 hover:text-white border border-emerald-200 hover:border-[#1ea952]'
+                              : 'bg-[#eef4ff] hover:bg-[#1e3a5f] text-[#1e3a5f] hover:text-white border border-[#d0e1fd] hover:border-[#1e3a5f]'
+                          }`}
+                          title={isConv ? 'WhatsApp conversation' : 'View form details'}
+                          aria-label={isConv ? 'WhatsApp conversation' : 'View form details'}
+                        >
+                          <MessageSquareText className={`h-3.5 w-3.5 transition-colors ${isConv ? 'text-emerald-700 group-hover:text-white' : 'text-[#2563eb] group-hover:text-white'}`} />
+                          <span>{isConv ? 'Conversation' : 'View Details'}</span>
+                          {isMobileUnread && (
+                            <span className="w-2 h-2 rounded-full bg-red-500 shrink-0 animate-pulse ml-0.5" />
+                          )}
+                        </button>
+                      );
+                    })()}
                   </div>
                 </div>
               )})
@@ -1918,6 +1989,16 @@ export default function InboxDashboardClient({
 
                 <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <FollowUpButton lead={formDetailsLead} canEdit={canChangeStatus} size="md" onClick={() => setFollowUpLead(formDetailsLead)} />
+                  {data.isWhatsApp && (
+                    <button
+                      type="button"
+                      onClick={() => openWhatsappHistory(formDetailsLead)}
+                      className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Conversation</span>
+                    </button>
+                  )}
                   {waUrl && (
                     <a
                       href={waUrl}
