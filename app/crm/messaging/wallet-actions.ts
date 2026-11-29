@@ -39,7 +39,8 @@ const costPerMessage = () => { const n = Number(process.env.WHATSAPP_COST_PER_ME
 async function fetchSpend(since: Date): Promise<{ spend: number | null; error?: string }> {
   const token = process.env.WHATSAPP_ACCESS_TOKEN
   const waba = process.env.WHATSAPP_BUSINESS_ACCOUNT_ID
-  if (!token || !waba) return { spend: null, error: 'WHATSAPP_BUSINESS_ACCOUNT_ID is not set in Vercel, so the spend cannot be read.' }
+  const missing = [!waba && 'WHATSAPP_BUSINESS_ACCOUNT_ID', !token && 'WHATSAPP_ACCESS_TOKEN'].filter(Boolean)
+  if (missing.length) return { spend: null, error: `${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} not set on this server, so the spend cannot be read.` }
   try {
     const start = Math.floor(since.getTime() / 1000), end = Math.floor(Date.now() / 1000)
     const fields = `pricing_analytics.start(${start}).end(${end}).granularity(MONTHLY).dimensions(["PRICING_CATEGORY"])`
