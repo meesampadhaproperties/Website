@@ -255,15 +255,28 @@ export default function MessageComposer({
                     <label className="block text-xs font-semibold text-[#5a6a82]">Message
                       <textarea value={customText} onChange={(e) => setCustomText(e.target.value)} rows={5} maxLength={2000} placeholder={'Hi {name}, we have a new update on {project}...'} className={`${input} mt-1 py-2 resize-y`} />
                     </label>
-                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-emerald-900">
-                      <p className="font-semibold">Note</p>
-                      <p className="mt-1"><b>Free:</b> people who have messaged the bot in the last 24 hours.</p>
-                      <p className="mt-0.5"><b>Cost:</b> people who have not messaged the bot in the last 24 hours. About ₹{setup.waCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })} per message (an approved template is needed). They are skipped here, so you are never charged by accident.</p>
-                      <p className="mt-1.5 font-semibold">
-                        {!waWindow ? 'Checking who can receive it...'
-                          : `${plural(waWindow.inWindow, 'lead')} can receive it now (free)${waWindow.outside ? `; ${waWindow.outside} messaged longer ago (or never) and will be skipped` : ''}${waWindow.noPhone ? `; ${waWindow.noPhone} have no valid mobile` : ''}.`}
-                      </p>
-                      {waWindow && waWindow.outside > 0 && <p className="mt-1 text-emerald-800">For the skipped ones, use &quot;Open in WhatsApp (my phone)&quot;.</p>}
+                    <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
+                      {!waWindow ? (
+                        <p className="flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Checking who can get this message...</p>
+                      ) : (
+                        <>
+                          <div>
+                            <p className="font-bold">✅ Will be sent (free): {plural(waWindow.inWindow, 'lead')}</p>
+                            <p className="mt-0.5">They messaged the bot in the last 24 hours.</p>
+                          </div>
+                          <div>
+                            <p className="font-bold">⏭️ Will be skipped: {plural(waWindow.outside, 'lead')}</p>
+                            <p className="mt-0.5">They have not messaged the bot in the last 24 hours. Sending to them costs about ₹{setup.waCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })} per message, so the bot does not send to them.</p>
+                            {waWindow.outside > 0 && <p className="mt-0.5">To message them, use <b>&quot;Open in WhatsApp (my phone)&quot;</b> above. That is free.</p>}
+                          </div>
+                          {waWindow.noPhone > 0 && (
+                            <div>
+                              <p className="font-bold">⚠️ No mobile number: {plural(waWindow.noPhone, 'lead')}</p>
+                              <p className="mt-0.5">They cannot be messaged on WhatsApp.</p>
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
                     <p className="text-[11px] text-[#8a99ad]">{PERSONALIZE_HINT} Each message is saved in the lead&apos;s WhatsApp Activity.</p>
                     {error && <p className="text-xs font-semibold text-red-600" role="alert">{error}</p>}
