@@ -16,6 +16,7 @@ import {
   ChevronDown,
   FilterX,
   MessageSquareText,
+  MessageCircle,
   Copy,
   Check,
   ExternalLink,
@@ -23,12 +24,20 @@ import {
   Smartphone
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { getInboxLeadsWithActivity, type InboxDateRange } from './actions'
+import { getInboxLeadsWithActivity, getInboxLeadActivities, type InboxDateRange } from './actions'
 import { updateLeadStatus } from '../leads/actions'
 import { formatMetaAnswerValue } from '@/lib/meta'
+import { SMS_ENABLED, SMS_DISABLED_MESSAGE } from '@/lib/sms'
 import FollowUpButton from '@/components/FollowUpButton'
 import FollowUpDialog from '@/components/FollowUpDialog'
+import WhatsAppActivityModal from '@/components/WhatsAppActivityModal'
 import { activityLabel, isFollowUpActivity } from '@/lib/lead-status'
+import {
+  INBOX_SOURCE_OPTIONS,
+  isAutoCapturedLead,
+  isWhatsAppLead,
+  type InboxSource,
+} from '@/lib/lead-source'
 import { EnquiryBadge, EnquiryHistoryDialog } from '@/components/EnquiryHistory'
 import LeadProjectChips from '@/components/LeadProjectChips'
 import MessageComposer, { type MessageChannel } from '@/components/MessageComposer'
@@ -279,20 +288,78 @@ const extractFormDetails = (lead: any, formsList?: Array<{ form_id: string; name
   return { name, id };
 };
 
+const OUTBOUND_OR_SYSTEM_ACTIVITY_TYPES = new Set([
+  'whatsapp_out',
+  'whatsapp_failed',
+  'whatsapp_opened',
+  'email_sent',
+  'email_failed',
+  'sms_sent',
+  'sms_failed',
+  'sms_opened',
+  'manual_enquiry',
+]);
+
+const NON_FORM_METADATA_ACTIVITY_TYPES = new Set([
+  'whatsapp_in',
+  'whatsapp_out',
+  'whatsapp_message',
+  'whatsapp_failed',
+  'whatsapp_opened',
+  'email_sent',
+  'email_failed',
+  'sms_sent',
+  'sms_failed',
+  'sms_opened',
+  'manual_enquiry',
+]);
+
+const isCustomerWhatsAppActivity = (act: any): boolean => {
+  const t = String(act?.activity_type || '').trim().toLowerCase();
+  if (t === 'whatsapp_in' || t.includes('incoming whatsapp')) return true;
+  if (t === 'whatsapp_message') {
+    return /^WhatsApp bot:\s*sent:/i.test(String(act?.description || ''));
+  }
+  return false;
+};
+
+const extractWhatsAppActivityText = (act: any): string => {
+  const t = String(act?.activity_type || '').trim().toLowerCase();
+  const desc = String(act?.description || act?.details || '').trim();
+  if (t === 'whatsapp_message') {
+    const m = /^WhatsApp bot:\s*sent:\s*([\s\S]*)$/i.exec(desc);
+    return m ? m[1].trim() : desc;
+  }
+  if (t.includes('incoming whatsapp')) {
+    return extractIncomingMessage(desc);
+  }
+  return desc;
+};
+
 const extractLeadMessageText = (lead: any) => {
+  const activities = (lead.lead_activities || []).filter((a: any) => !isFollowUpActivity(a.activity_type));
+
+  // Prefer the latest inbound WhatsApp message when the lead has WhatsApp chat history
+  for (let i = activities.length - 1; i >= 0; i--) {
+    if (isCustomerWhatsAppActivity(activities[i])) {
+      const text = extractWhatsAppActivityText(activities[i]);
+      if (text && text !== '(no text content)') return text;
+    }
+  }
+
   if (lead.message && lead.message.trim() && lead.message !== '(no text content)') {
     return lead.message.trim();
   }
-  // Customer activity only: follow-up entries are CRM notes, not the lead's message
-  const activities = (lead.lead_activities || []).filter((a: any) => !isFollowUpActivity(a.activity_type));
-  if (activities.length > 0) {
-    for (let i = activities.length - 1; i >= 0; i--) {
-      const desc = activities[i].description;
-      if (desc) {
-        const parsed = extractIncomingMessage(desc);
-        if (parsed && parsed !== '(no text content)') {
-          return parsed;
-        }
+
+  // Fallback to non-outbound customer activities (skip bot replies, emails, SMS, and Meta system logs)
+  for (let i = activities.length - 1; i >= 0; i--) {
+    const actType = String(activities[i]?.activity_type || '').trim().toLowerCase();
+    if (OUTBOUND_OR_SYSTEM_ACTIVITY_TYPES.has(actType) || actType === 'meta_form_submission') continue;
+    const desc = activities[i].description || activities[i].details;
+    if (desc) {
+      const parsed = extractIncomingMessage(desc);
+      if (parsed && parsed !== '(no text content)') {
+        return parsed;
       }
     }
   }
@@ -399,6 +466,9 @@ export const extractDynamicFormResponses = (lead: any, formsList?: Array<{ form_
   activities.forEach((act: any) => {
     // CRM-internal activities (follow ups) are not customer form answers
     if (isFollowUpActivity(act.activity_type)) return;
+    const actTypeLower = String(act.activity_type || '').trim().toLowerCase();
+    // WhatsApp bot, email, SMS and manual-enquiry metadata store internal IDs/flags, not form answers
+    if (NON_FORM_METADATA_ACTIVITY_TYPES.has(actTypeLower)) return;
 
     // 2a. Check jsonb metadata
     const metaObj = act.metadata && typeof act.metadata === 'object' ? act.metadata : null;
@@ -527,12 +597,12 @@ export const extractDynamicFormResponses = (lead: any, formsList?: Array<{ form_
   const sourceRaw = (lead.source_page || '').toLowerCase();
   let sourceTypeLabel = 'Direct Inquiry';
   let isMeta = false;
-  let isWhatsApp = false;
+  let isWhatsApp = isWhatsAppLead(lead);
 
   if (sourceRaw.includes('meta') || lead.form_id || formInfo.name.includes('Meta') || formInfo.id !== '-') {
     sourceTypeLabel = 'Meta Lead Ad Form';
     isMeta = true;
-  } else if (sourceRaw.includes('whatsapp') || activities.some((a: any) => (a.activity_type || '').toLowerCase().includes('whatsapp'))) {
+  } else if (isWhatsApp || activities.some((a: any) => (a.activity_type || '').toLowerCase().includes('whatsapp'))) {
     sourceTypeLabel = 'WhatsApp Bot Interaction';
     isWhatsApp = true;
   } else if (sourceRaw.includes('contact') || sourceRaw.includes('web') || sourceRaw.includes('landing')) {
@@ -549,9 +619,11 @@ export const extractDynamicFormResponses = (lead: any, formsList?: Array<{ form_
     hour12: true
   });
 
+  const resolvedFormName = formInfo.name !== '-' ? formInfo.name : (isWhatsApp && !isMeta ? 'WhatsApp Bot' : (lead.project || 'Lead Form Inquiry'));
+
   const lines = [
     `--- FORM SUBMISSION DETAILS ---`,
-    `Form: ${formInfo.name !== '-' ? formInfo.name : (lead.project || 'Lead Form')}`,
+    `Form: ${formInfo.name !== '-' ? formInfo.name : (isWhatsApp && !isMeta ? 'WhatsApp Bot' : (lead.project || 'Lead Form'))}`,
     formInfo.id && formInfo.id !== '-' ? `Form ID: ${formInfo.id}` : null,
     `Source: ${sourceTypeLabel}`,
     `Submitted: ${dateFormatted} IST`,
@@ -570,7 +642,7 @@ export const extractDynamicFormResponses = (lead: any, formsList?: Array<{ form_
   ].filter(Boolean).join('\n');
 
   return {
-    formName: formInfo.name !== '-' ? formInfo.name : (lead.project || 'Lead Form Inquiry'),
+    formName: resolvedFormName,
     formId: formInfo.id !== '-' ? formInfo.id : null,
     sourceType: sourceTypeLabel,
     isMeta,
@@ -612,9 +684,13 @@ export default function InboxDashboardClient({
 }) {
   const [leads, setLeads] = useState(initialLeads)
   const [formDetailsLead, setFormDetailsLead] = useState<any | null>(null)
+  const [whatsappHistoryLead, setWhatsappHistoryLead] = useState<any | null>(null)
+  const [whatsappActivities, setWhatsappActivities] = useState<any[]>([])
+  const [isLoadingWhatsappActivities, setIsLoadingWhatsappActivities] = useState(false)
   const [copiedFeedback, setCopiedFeedback] = useState(false)
   
   // Filter States
+  const [selectedSource, setSelectedSource] = useState<InboxSource>('all')
   const [selectedProject, setSelectedProject] = useState<string>('all')
   const [selectedForm, setSelectedForm] = useState<string>('all')
   const [selectedDateRange, setSelectedDateRange] = useState<InboxDateRange>('all')
@@ -674,14 +750,20 @@ export default function InboxDashboardClient({
     );
   }, [availableForms, selectedProject]);
 
-  const applyFilters = async (project: string, formId: string, dateRange: InboxDateRange = selectedDateRange) => {
+  const applyFilters = async (
+    project: string,
+    formId: string,
+    dateRange: InboxDateRange = selectedDateRange,
+    source: InboxSource = selectedSource
+  ) => {
     setIsPageLoading(true);
     isPageLoadingRef.current = true;
     try {
       const res = await getInboxLeadsWithActivity(1, pageSize, {
         project: project !== 'all' ? project : undefined,
-        formId: formId !== 'all' ? formId : undefined,
-        dateRange
+        formId: source !== 'whatsapp' && formId !== 'all' ? formId : undefined,
+        dateRange,
+        source,
       });
       setLeads(res.data || []);
       setTotalLeadsCount(res.count || 0);
@@ -692,6 +774,16 @@ export default function InboxDashboardClient({
       isPageLoadingRef.current = false;
       setIsPageLoading(false);
     }
+  };
+
+  const handleSourceChange = (newSource: InboxSource) => {
+    setSelectedSource(newSource);
+    let newForm = selectedForm;
+    if (newSource === 'whatsapp' && selectedForm !== 'all') {
+      newForm = 'all';
+      setSelectedForm('all');
+    }
+    applyFilters(selectedProject, newForm, selectedDateRange, newSource);
   };
 
   const handleProjectChange = (newProject: string) => {
@@ -706,24 +798,25 @@ export default function InboxDashboardClient({
         setSelectedForm('all');
       }
     }
-    applyFilters(newProject, newForm);
+    applyFilters(newProject, newForm, selectedDateRange, selectedSource);
   };
 
   const handleFormChange = (newForm: string) => {
     setSelectedForm(newForm);
-    applyFilters(selectedProject, newForm);
+    applyFilters(selectedProject, newForm, selectedDateRange, selectedSource);
   };
 
   const handleDateRangeChange = (range: InboxDateRange) => {
     setSelectedDateRange(range);
-    applyFilters(selectedProject, selectedForm, range);
+    applyFilters(selectedProject, selectedForm, range, selectedSource);
   };
 
   const handleClearFilters = () => {
+    setSelectedSource('all');
     setSelectedProject('all');
     setSelectedForm('all');
     setSelectedDateRange('all');
-    applyFilters('all', 'all', 'all');
+    applyFilters('all', 'all', 'all', 'all');
   };
 
   // Ask the Sidebar to recompute the GLOBAL unread badge (not just this filtered page)
@@ -792,14 +885,14 @@ export default function InboxDashboardClient({
   // Escape key dismiss & body scroll lock for Form Details modal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // The Follow up popup sits on top: Esc closes that one first
-      if (e.key === 'Escape' && formDetailsLead && !followUpLead) {
+      // Follow up and WhatsApp Activity popups sit on top: Esc closes those first
+      if (e.key === 'Escape' && formDetailsLead && !followUpLead && !whatsappHistoryLead) {
         setFormDetailsLead(null)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [formDetailsLead, followUpLead])
+  }, [formDetailsLead, followUpLead, whatsappHistoryLead])
 
   useEffect(() => {
     if (formDetailsLead) {
@@ -819,8 +912,9 @@ export default function InboxDashboardClient({
     try {
       const res = await getInboxLeadsWithActivity(newPage, pageSize, {
         project: selectedProject !== 'all' ? selectedProject : undefined,
-        formId: selectedForm !== 'all' ? selectedForm : undefined,
-        dateRange: selectedDateRange
+        formId: selectedSource !== 'whatsapp' && selectedForm !== 'all' ? selectedForm : undefined,
+        dateRange: selectedDateRange,
+        source: selectedSource,
       });
       setLeads(res.data || []);
       setTotalLeadsCount(res.count || 0);
@@ -841,46 +935,53 @@ export default function InboxDashboardClient({
       const formInfo = extractFormDetails(lead, availableForms);
       const messageText = extractLeadMessageText(lead);
       const lastActive = activities.length > 0 ? activities[activities.length - 1].created_at : (lead.created_at || lead.updated_at);
+      const isMeta = Boolean(lead.form_id || isAutoCapturedLead(lead.source_page, lead.form_id));
+      const isWhatsApp = isWhatsAppLead(lead);
 
       return {
         ...lead,
         formId: formInfo.id,
         formName: formInfo.name,
         messageText,
-        lastActive
+        lastActive,
+        isMeta,
+        isWhatsApp,
       };
     }).sort((a, b) => new Date(b.lastActive || b.created_at).getTime() - new Date(a.lastActive || a.created_at).getTime());
   }, [leads, availableForms]);
 
-  // Track read/opened leads in localStorage for live unread notification tracking
-  const [viewedLeadIds, setViewedLeadIds] = useState<Set<string>>(() => {
-    if (typeof window === 'undefined') return new Set();
+  // Track read/opened leads in localStorage for live unread notification tracking.
+  // Loaded in useEffect after hydration so SSR and initial client HTML always match.
+  const [hasHydrated, setHasHydrated] = useState(false);
+  const [viewedLeadIds, setViewedLeadIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
     try {
       const saved = localStorage.getItem('crm_viewed_inbox_lead_ids');
-      return saved ? new Set(JSON.parse(saved)) : new Set();
+      if (saved) setViewedLeadIds(new Set(JSON.parse(saved)));
     } catch {
-      return new Set();
+      // ignore localStorage read errors
+    } finally {
+      setHasHydrated(true);
     }
-  });
+  }, []);
 
   // Calculate live unread count (leads with status 'new' or unset that haven't been opened yet)
   const unreadLeadsCount = useMemo(() => {
+    if (!hasHydrated) return 0;
     return processedLeads.filter(l => (l.status === 'new' || !l.status) && !viewedLeadIds.has(l.id)).length;
-  }, [processedLeads, viewedLeadIds]);
+  }, [hasHydrated, processedLeads, viewedLeadIds]);
 
   // Keep the Sidebar badge in sync with the GLOBAL unread count whenever visible data changes.
   // (Previously this pushed the page-local count, so filters/pagination corrupted the badge.)
   useEffect(() => {
-    refreshSidebarBadge();
-  }, [unreadLeadsCount]);
+    if (hasHydrated) refreshSidebarBadge();
+  }, [hasHydrated, unreadLeadsCount]);
 
-  // Open lead form details & immediately reduce notification count
-  const handleOpenLead = (lead: any) => {
-    setFormDetailsLead(lead);
-
-    if (!viewedLeadIds.has(lead.id)) {
+  const markLeadViewed = (leadId: string) => {
+    if (!viewedLeadIds.has(leadId)) {
       const nextSet = new Set(viewedLeadIds);
-      nextSet.add(lead.id);
+      nextSet.add(leadId);
       setViewedLeadIds(nextSet);
 
       try {
@@ -890,10 +991,46 @@ export default function InboxDashboardClient({
       }
 
       window.dispatchEvent(new CustomEvent('crm:inbox_read', {
-        detail: { leadId: lead.id }
+        detail: { leadId }
       }));
     }
   };
+
+  // Open lead form details & immediately reduce notification count
+  const handleOpenLead = (lead: any) => {
+    setFormDetailsLead(lead);
+    markLeadViewed(lead.id);
+  };
+
+  const closeWhatsappHistory = () => {
+    setWhatsappHistoryLead(null);
+    setWhatsappActivities([]);
+  };
+
+  // Open WhatsApp Activity conversation modal (same UI as Leads page) & mark lead viewed
+  const openWhatsappHistory = async (lead: any) => {
+    setFormDetailsLead(null);
+    markLeadViewed(lead.id);
+    setWhatsappHistoryLead(lead);
+    const cached = (lead.lead_activities || []).filter((a: any) => !isFollowUpActivity(a.activity_type));
+    setWhatsappActivities(cached);
+    setIsLoadingWhatsappActivities(cached.length === 0);
+    try {
+      const res = await getInboxLeadActivities(lead.id);
+      if (res.data) {
+        const filtered = res.data.filter((a: any) => !isFollowUpActivity(a.activity_type));
+        setWhatsappActivities(filtered);
+        setLeads(prev => prev.map(l => (l.id === lead.id ? { ...l, lead_activities: res.data } : l)));
+      }
+    } catch {
+      // Keep cached activities if refresh fails
+    } finally {
+      setIsLoadingWhatsappActivities(false);
+    }
+  };
+
+  const shouldOpenConversation = (lead: any) =>
+    selectedSource === 'whatsapp' || (Boolean(lead?.isWhatsApp) && !Boolean(lead?.isMeta));
 
   // Open direct WhatsApp chat with robust edge-case validation
   const handleOpenWhatsAppChat = (e: React.MouseEvent, lead: any) => {
@@ -930,7 +1067,7 @@ export default function InboxDashboardClient({
   };
 
   const exportToCSV = () => {
-    const headers = ['Sr. No', 'Name', 'Phone', 'Email', 'Project', 'Form ID', 'Form Name', 'Message', 'Date'];
+    const headers = ['Sr. No', 'Name', 'Phone', 'Email', 'Source', 'Project', 'Form ID', 'Form Name', 'Message', 'Date'];
     
     // Prevent CSV Formula Injection (CWE-1236): prefix leading =, +, -, @, \t, \r with '
     const sanitizeCsvField = (raw: string | null | undefined): string => {
@@ -942,17 +1079,27 @@ export default function InboxDashboardClient({
 
     const csvContent = [
       headers.join(','),
-      ...processedLeads.map((lead, index) => [
-        (currentPage - 1) * pageSize + index + 1,
-        sanitizeCsvField(lead.name),
-        sanitizeCsvField(lead.phone),
-        sanitizeCsvField(lead.email),
-        sanitizeCsvField(lead.project || lead.property_interest || '-'),
-        sanitizeCsvField(lead.formId || '-'),
-        sanitizeCsvField(lead.formName || '-'),
-        sanitizeCsvField(lead.messageText || '-'),
-        sanitizeCsvField(new Date(lead.lastActive).toLocaleString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }))
-      ].join(','))
+      ...processedLeads.map((lead, index) => {
+        const sourceName = lead.isMeta && lead.isWhatsApp
+          ? 'Meta & WhatsApp'
+          : lead.isWhatsApp
+            ? 'WhatsApp'
+            : lead.isMeta
+              ? 'Meta'
+              : (lead.source_page || '-');
+        return [
+          (currentPage - 1) * pageSize + index + 1,
+          sanitizeCsvField(lead.name),
+          sanitizeCsvField(lead.phone),
+          sanitizeCsvField(lead.email),
+          sanitizeCsvField(sourceName),
+          sanitizeCsvField(lead.project || lead.property_interest || '-'),
+          sanitizeCsvField(lead.formId || '-'),
+          sanitizeCsvField(lead.formName || '-'),
+          sanitizeCsvField(lead.messageText || '-'),
+          sanitizeCsvField(new Date(lead.lastActive).toLocaleString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }))
+        ].join(',');
+      })
     ].join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -971,6 +1118,14 @@ export default function InboxDashboardClient({
         <EnquiryHistoryDialog lead={enquiryLead} onClose={() => setEnquiryLead(null)} />
       )}
       {composer && <MessageComposer leads={composer.leads} initialChannel={composer.channel} onClose={() => setComposer(null)} />}
+      {whatsappHistoryLead && (
+        <WhatsAppActivityModal
+          lead={whatsappHistoryLead}
+          activities={whatsappActivities}
+          isLoading={isLoadingWhatsappActivities}
+          onClose={closeWhatsappHistory}
+        />
+      )}
       {followUpLead && (
         <FollowUpDialog
           lead={followUpLead}
@@ -987,14 +1142,14 @@ export default function InboxDashboardClient({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-xl md:text-2xl font-bold text-[#0f1d33] flex flex-wrap items-center gap-2.5">
-              <div className="relative w-9 h-9 rounded-xl bg-[#0f1d33] flex items-center justify-center text-white shadow-xs">
+              <span className="relative inline-flex w-9 h-9 rounded-xl bg-[#0f1d33] items-center justify-center text-white shadow-xs">
                 <Inbox className="h-5 w-5 text-white" />
                 {unreadLeadsCount > 0 && (
                   <span className="absolute -top-1.5 -right-2 px-1 min-w-[17px] h-4 flex items-center justify-center rounded-full text-[9px] font-black bg-red-500 text-white shadow-xs border border-white leading-none">
                     {unreadLeadsCount > 99 ? '99+' : unreadLeadsCount}
                   </span>
                 )}
-              </div>
+              </span>
               <span>Inbox</span>
               {unreadLeadsCount > 0 && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-50 text-red-600 border border-red-200 shadow-2xs">
@@ -1041,6 +1196,37 @@ export default function InboxDashboardClient({
             {/* Divider */}
             <div className="hidden sm:block w-px h-5 bg-[#e8ecf2]" />
 
+            {/* Source Filter (All / Meta / WhatsApp) */}
+            <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] w-[84px] sm:w-auto shrink-0 whitespace-nowrap select-none">
+                Source:
+              </span>
+              <div className="grid grid-cols-3 sm:flex flex-1 sm:flex-initial items-center gap-1 bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg p-1" role="group" aria-label="Source filter">
+                {INBOX_SOURCE_OPTIONS.map(opt => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => handleSourceChange(opt.value)}
+                    disabled={isPageLoading}
+                    className={`min-h-[40px] sm:min-h-0 px-2 sm:px-2.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer disabled:cursor-wait flex items-center justify-center gap-1.5 ${
+                      selectedSource === opt.value
+                        ? opt.value === 'whatsapp'
+                          ? 'bg-[#1ea952] text-white shadow-xs'
+                          : 'bg-[#0f1d33] text-white shadow-xs'
+                        : 'text-[#5a6a82] hover:bg-white hover:text-[#0f1d33]'
+                    }`}
+                    aria-pressed={selectedSource === opt.value}
+                  >
+                    {opt.value === 'whatsapp' && <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />}
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Divider */}
+            <div className="hidden sm:block w-px h-5 bg-[#e8ecf2]" />
+
             {/* Select Project Dropdown */}
             <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
               <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] w-[84px] sm:w-auto shrink-0 whitespace-nowrap select-none flex items-center gap-1.5">
@@ -1064,38 +1250,42 @@ export default function InboxDashboardClient({
               </div>
             </div>
 
-            {/* Divider */}
-            <div className="hidden sm:block w-px h-5 bg-[#e8ecf2]" />
+            {selectedSource !== 'whatsapp' && (
+              <>
+                {/* Divider */}
+                <div className="hidden sm:block w-px h-5 bg-[#e8ecf2]" />
 
-            {/* Select Form Dropdown */}
-            <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] w-[84px] sm:w-auto shrink-0 whitespace-nowrap select-none flex items-center gap-1.5">
-                <FileText className="w-3.5 h-3.5 text-[#1e3a5f]" />
-                Form:
-              </span>
-              <div className="relative inline-flex items-center flex-1 min-w-0 sm:flex-initial">
-                <select
-                  value={selectedForm}
-                  onChange={(e) => handleFormChange(e.target.value)}
-                  className="appearance-none w-full min-w-0 sm:max-w-[240px] min-h-[44px] sm:min-h-0 text-ellipsis overflow-hidden whitespace-nowrap text-xs font-semibold bg-[#f3f5f8] border border-[#e8ecf2] text-[#0f1d33] rounded-lg pl-3 pr-8 py-2 focus:outline-none focus:ring-1 focus:ring-[#0f1d33] cursor-pointer hover:bg-[#e8ecf2] transition-colors"
-                >
-                  <option value="all">All Forms</option>
-                  {filteredForms.map((f) => (
-                    <option key={f.id || f.form_id} value={f.form_id}>
-                      {f.name} {f.form_id ? `(${f.form_id})` : ''}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-[#5a6a82] absolute right-2.5 pointer-events-none" />
-              </div>
-            </div>
+                {/* Select Form Dropdown */}
+                <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] w-[84px] sm:w-auto shrink-0 whitespace-nowrap select-none flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-[#1e3a5f]" />
+                    Form:
+                  </span>
+                  <div className="relative inline-flex items-center flex-1 min-w-0 sm:flex-initial">
+                    <select
+                      value={selectedForm}
+                      onChange={(e) => handleFormChange(e.target.value)}
+                      className="appearance-none w-full min-w-0 sm:max-w-[240px] min-h-[44px] sm:min-h-0 text-ellipsis overflow-hidden whitespace-nowrap text-xs font-semibold bg-[#f3f5f8] border border-[#e8ecf2] text-[#0f1d33] rounded-lg pl-3 pr-8 py-2 focus:outline-none focus:ring-1 focus:ring-[#0f1d33] cursor-pointer hover:bg-[#e8ecf2] transition-colors"
+                    >
+                      <option value="all">All Forms</option>
+                      {filteredForms.map((f) => (
+                        <option key={f.id || f.form_id} value={f.form_id}>
+                          {f.name} {f.form_id ? `(${f.form_id})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-[#5a6a82] absolute right-2.5 pointer-events-none" />
+                  </div>
+                </div>
+              </>
+            )}
 
             {/* Clear Filters */}
-            {(selectedProject !== 'all' || selectedForm !== 'all' || selectedDateRange !== 'all') && (
+            {(selectedSource !== 'all' || selectedProject !== 'all' || selectedForm !== 'all' || selectedDateRange !== 'all') && (
               <button
                 onClick={handleClearFilters}
                 className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 transition-colors border border-red-200 cursor-pointer"
-                title="Reset date, project and form filters"
+                title="Reset date, source, project and form filters"
               >
                 <FilterX className="w-3.5 h-3.5" />
                 Clear Filters
@@ -1107,7 +1297,13 @@ export default function InboxDashboardClient({
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5a6a82] bg-[#f8fafc] px-3.5 py-2 rounded-lg border border-[#e8ecf2] shrink-0 self-start md:self-auto ml-auto">
             <span>Showing</span>
             <span className="font-bold text-[#0f1d33]">{totalLeadsCount}</span>
-            <span>{totalLeadsCount === 1 ? 'inbox inquiry' : 'inbox inquiries'}</span>
+            <span>
+              {selectedSource === 'whatsapp'
+                ? (totalLeadsCount === 1 ? 'WhatsApp lead' : 'WhatsApp leads')
+                : selectedSource === 'meta'
+                  ? (totalLeadsCount === 1 ? 'Meta lead' : 'Meta leads')
+                  : (totalLeadsCount === 1 ? 'inbox inquiry' : 'inbox inquiries')}
+            </span>
           </div>
         </div>
 
@@ -1120,7 +1316,7 @@ export default function InboxDashboardClient({
                 <tr>
                   <th className="px-3 py-3 w-12">#</th>
                   <th className="px-3 py-3 w-[25%]">Lead</th>
-                  <th className="px-3 py-3 w-[22%]">Project / Form</th>
+                  <th className="px-3 py-3 w-[22%]">Project / Source</th>
                   <th className="hidden xl:table-cell px-3 py-3">Message</th>
                   <th className="px-3 py-3 w-[156px]">Status</th>
                   <th className="px-3 py-3 w-[186px] text-right">Actions</th>
@@ -1129,7 +1325,7 @@ export default function InboxDashboardClient({
               <tbody className="divide-y divide-[#e8ecf2]">
                 {processedLeads.length > 0 ? (
                   processedLeads.map((lead) => {
-                    const isUnread = (lead.status === 'new' || !lead.status) && !viewedLeadIds.has(lead.id);
+                    const isUnread = hasHydrated && (lead.status === 'new' || !lead.status) && !viewedLeadIds.has(lead.id);
                     const wa = resolveWhatsAppLink(lead.phone, lead.name, lead.project || lead.property_interest);
                     const iconBtn = 'relative inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors shadow-2xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
                     return (
@@ -1139,7 +1335,7 @@ export default function InboxDashboardClient({
                       </td>
 
                       {/* Lead */}
-                      <td className="px-3 py-3 cursor-pointer" onClick={() => handleOpenLead(lead)}>
+                      <td className="px-3 py-3 cursor-pointer" onClick={() => shouldOpenConversation(lead) ? openWhatsappHistory(lead) : handleOpenLead(lead)}>
                         <div className="flex min-w-0 items-center gap-1.5">
                           <span className="truncate text-sm font-semibold text-[#0f1d33] hover:text-[#1e3a5f]" title={lead.name || ''}>{lead.name || 'Anonymous Lead'}</span>
                           {isUnread && <span className="h-2 w-2 shrink-0 rounded-full bg-red-500 animate-pulse" title="New unread lead" />}
@@ -1161,12 +1357,31 @@ export default function InboxDashboardClient({
                         )}
                       </td>
 
-                      {/* Project / Form */}
+                      {/* Project / Source */}
                       <td className="px-3 py-3">
-                        <LeadProjectChips lead={lead} autoCaptured label={false} />
-                        <div className="mt-1.5 flex min-w-0 items-center gap-1 text-[11px] text-[#5a6a82]" title={lead.formId && lead.formId !== '-' ? `Form ID: ${lead.formId}` : undefined}>
-                          <FileText className="h-3 w-3 shrink-0" />
-                          <span className="truncate">{lead.formName !== '-' ? lead.formName : 'Direct Inquiry'}</span>
+                        <LeadProjectChips lead={lead} autoCaptured={lead.isMeta} label={false} />
+                        <div className={`${lead.project || (lead.enquiry_projects && lead.enquiry_projects.length > 0) || lead.isMeta ? 'mt-1.5' : ''} flex flex-wrap items-center gap-1.5 text-[11px]`}>
+                          {lead.formId && lead.formId !== '-' && (
+                            <span
+                              className="inline-flex min-w-0 max-w-full items-center gap-1 text-[#5a6a82]"
+                              title={`Form ID: ${lead.formId}`}
+                            >
+                              <FileText className="h-3 w-3 shrink-0" />
+                              <span className="truncate">{lead.formName !== '-' ? lead.formName : 'Meta Form'}</span>
+                            </span>
+                          )}
+                          {lead.isWhatsApp && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                              <WhatsAppIcon className="h-2.5 w-2.5 shrink-0" />
+                              <span>WhatsApp</span>
+                            </span>
+                          )}
+                          {(!lead.formId || lead.formId === '-') && !lead.isWhatsApp && (
+                            <span className="inline-flex min-w-0 items-center gap-1 text-[#5a6a82]">
+                              <FileText className="h-3 w-3 shrink-0" />
+                              <span className="truncate">{lead.formName !== '-' ? lead.formName : 'Direct Inquiry'}</span>
+                            </span>
+                          )}
                         </div>
                       </td>
 
@@ -1189,9 +1404,25 @@ export default function InboxDashboardClient({
                       <td className="px-3 py-3">
                         <div className="flex flex-wrap items-center justify-end gap-1.5">
                           {canMessage && (
-                            <button type="button" onClick={(e) => { e.stopPropagation(); setComposer({ leads: [lead], channel: 'sms' }); }}
-                              disabled={!lead.phone} title={lead.phone ? 'Send SMS' : 'No phone number'} aria-label="Send SMS"
-                              className={`${iconBtn} ${lead.phone ? 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-600 hover:text-white hover:border-sky-600' : 'border-gray-200 bg-gray-50 text-gray-400 opacity-60 cursor-not-allowed hover:bg-gray-50 hover:text-gray-400 hover:border-gray-200'}`}>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!SMS_ENABLED) return void toast.info(SMS_DISABLED_MESSAGE);
+                                setComposer({ leads: [lead], channel: 'sms' });
+                              }}
+                              disabled={SMS_ENABLED && !lead.phone}
+                              title={!SMS_ENABLED ? SMS_DISABLED_MESSAGE : (lead.phone ? 'Send SMS' : 'No phone number')}
+                              aria-label={!SMS_ENABLED ? 'SMS is disabled' : 'Send SMS'}
+                              aria-disabled={!SMS_ENABLED || undefined}
+                              className={`${iconBtn} ${
+                                !SMS_ENABLED
+                                  ? 'border-[#e8ecf2] bg-[#f3f5f8] text-[#8a99ad] opacity-75'
+                                  : lead.phone
+                                    ? 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-600 hover:text-white hover:border-sky-600'
+                                    : 'border-gray-200 bg-gray-50 text-gray-400 opacity-60 cursor-not-allowed hover:bg-gray-50 hover:text-gray-400 hover:border-gray-200'
+                              }`}
+                            >
                               <Smartphone className="h-4 w-4" />
                             </button>
                           )}
@@ -1208,16 +1439,30 @@ export default function InboxDashboardClient({
                             className={`${iconBtn} ${wa.isValid ? 'border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-[#25D366] hover:text-white hover:border-[#25D366]' : 'border-gray-200 bg-gray-50 text-gray-400 opacity-60 cursor-not-allowed'}`}>
                             <WhatsAppIcon className="h-4 w-4" />
                           </button>
-                          <button type="button" onClick={() => handleOpenLead(lead)} title="View form details" aria-label="View form details"
-                            className={`${iconBtn} group border-[#d0e1fd] bg-[#eef4ff] text-[#2563eb] hover:bg-[#1e3a5f] hover:text-white hover:border-[#1e3a5f]`}>
-                            <MessageSquareText className="h-4 w-4" />
-                            {isUnread && (
-                              <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white shadow-xs"></span>
-                              </span>
-                            )}
-                          </button>
+                          {(() => {
+                            const isConv = shouldOpenConversation(lead);
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => isConv ? openWhatsappHistory(lead) : handleOpenLead(lead)}
+                                title={isConv ? 'WhatsApp conversation' : 'View form details'}
+                                aria-label={isConv ? 'WhatsApp conversation' : 'View form details'}
+                                className={`${iconBtn} group ${
+                                  isConv
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-[#1ea952] hover:text-white hover:border-[#1ea952]'
+                                    : 'border-[#d0e1fd] bg-[#eef4ff] text-[#2563eb] hover:bg-[#1e3a5f] hover:text-white hover:border-[#1e3a5f]'
+                                }`}
+                              >
+                                <MessageSquareText className="h-4 w-4" />
+                                {isUnread && (
+                                  <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white shadow-xs"></span>
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })()}
                         </div>
                       </td>
                     </tr>
@@ -1227,8 +1472,14 @@ export default function InboxDashboardClient({
                     <td colSpan={6} className="px-6 py-12 text-center text-[#5a6a82]">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Inbox className="h-8 w-8 text-[#8a99ad]" />
-                        <span className="font-medium text-sm">No inbox messages found.</span>
-                        <p className="text-xs text-[#8a99ad]">Incoming leads and inquiries will appear here automatically.</p>
+                        <span className="font-medium text-sm">
+                          {selectedSource === 'whatsapp' ? 'No WhatsApp leads found.' : 'No inbox messages found.'}
+                        </span>
+                        <p className="text-xs text-[#8a99ad]">
+                          {selectedSource === 'whatsapp'
+                            ? 'Leads captured from WhatsApp or added with the WhatsApp source will appear here.'
+                            : 'Incoming leads and inquiries will appear here automatically.'}
+                        </p>
                       </div>
                     </td>
                   </tr>
@@ -1241,11 +1492,11 @@ export default function InboxDashboardClient({
           <div className="lg:hidden flex flex-col divide-y divide-[#e8ecf2]">
             {processedLeads.length > 0 ? (
               processedLeads.map((lead) => {
-                const isMobileUnread = (lead.status === 'new' || !lead.status) && !viewedLeadIds.has(lead.id);
+                const isMobileUnread = hasHydrated && (lead.status === 'new' || !lead.status) && !viewedLeadIds.has(lead.id);
                 return (
                 <div 
                   key={`mobile-lead-${lead.id}`} 
-                  onClick={() => handleOpenLead(lead)}
+                  onClick={() => shouldOpenConversation(lead) ? openWhatsappHistory(lead) : handleOpenLead(lead)}
                   className="p-4 flex flex-col gap-3 hover:bg-[#f8fafc] transition-colors cursor-pointer"
                 >
                   <div className="flex justify-between items-start gap-2">
@@ -1281,20 +1532,31 @@ export default function InboxDashboardClient({
                     </div>
                   </div>
 
-                  {/* Project & Form Info */}
+                  {/* Project & Source Info */}
                   <div className="grid grid-cols-2 gap-2 text-xs pt-1">
                     <div>
                       <span className="text-[11px] font-medium text-[#8a99ad] block mb-0.5">Project</span>
-                      <LeadProjectChips lead={lead} autoCaptured label={false} />
+                      <LeadProjectChips lead={lead} autoCaptured={lead.isMeta} label={false} />
                     </div>
                     <div>
-                      <span className="text-[11px] font-medium text-[#8a99ad] block mb-0.5">Form ID & Name</span>
-                      <div className="truncate">
-                        <span className="font-semibold text-[#0f1d33] block truncate">{lead.formName || '-'}</span>
+                      <span className="text-[11px] font-medium text-[#8a99ad] block mb-0.5">Source / Form</span>
+                      <div className="flex flex-wrap items-center gap-1 min-w-0">
                         {lead.formId && lead.formId !== '-' && (
-                          <span className="text-[10px] font-mono text-[#5a6a82] bg-[#eef2f6] px-1 rounded">
-                            ID: {lead.formId}
+                          <div className="min-w-0 max-w-full">
+                            <span className="font-semibold text-[#0f1d33] block truncate">{lead.formName || '-'}</span>
+                            <span className="text-[10px] font-mono text-[#5a6a82] bg-[#eef2f6] px-1 rounded">
+                              ID: {lead.formId}
+                            </span>
+                          </div>
+                        )}
+                        {lead.isWhatsApp && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                            <WhatsAppIcon className="h-2.5 w-2.5 shrink-0" />
+                            <span>WhatsApp</span>
                           </span>
+                        )}
+                        {(!lead.formId || lead.formId === '-') && !lead.isWhatsApp && (
+                          <span className="font-semibold text-[#0f1d33] block truncate">{lead.formName || '-'}</span>
                         )}
                       </div>
                     </div>
@@ -1314,10 +1576,20 @@ export default function InboxDashboardClient({
                     {canMessage && (
                       <button
                         type="button"
-                        onClick={(e) => { e.stopPropagation(); if (lead.phone) setComposer({ leads: [lead], channel: 'sms' }); }}
-                        disabled={!lead.phone}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 px-3 rounded-lg text-xs font-semibold bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 hover:border-sky-600 transition-all shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
-                        title={lead.phone ? 'Send SMS' : 'No phone number for SMS'}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!SMS_ENABLED) return void toast.info(SMS_DISABLED_MESSAGE);
+                          if (lead.phone) setComposer({ leads: [lead], channel: 'sms' });
+                        }}
+                        disabled={SMS_ENABLED && !lead.phone}
+                        aria-disabled={!SMS_ENABLED || undefined}
+                        aria-label={!SMS_ENABLED ? 'SMS is disabled' : 'Send SMS'}
+                        className={`inline-flex min-h-[40px] items-center gap-1.5 px-3 rounded-lg text-xs font-semibold transition-all shadow-2xs ${
+                          !SMS_ENABLED
+                            ? 'border border-[#e8ecf2] bg-[#f3f5f8] text-[#8a99ad] opacity-75'
+                            : 'bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 hover:border-sky-600 disabled:opacity-50 disabled:cursor-not-allowed'
+                        }`}
+                        title={!SMS_ENABLED ? SMS_DISABLED_MESSAGE : (lead.phone ? 'Send SMS' : 'No phone number for SMS')}
                       >
                         <Smartphone className="h-3.5 w-3.5" />
                         <span>SMS</span>
@@ -1343,7 +1615,7 @@ export default function InboxDashboardClient({
                         <button
                           type="button"
                           onClick={(e) => handleOpenWhatsAppChat(e, lead)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all shadow-2xs ${
+                          className={`inline-flex min-h-[40px] items-center gap-1.5 px-3 rounded-lg text-xs font-semibold transition-all shadow-2xs ${
                             wa.isValid
                               ? 'bg-emerald-50 hover:bg-[#25D366] text-emerald-700 hover:text-white border border-emerald-300 hover:border-[#25D366]'
                               : 'bg-gray-50 text-gray-400 border border-gray-200 cursor-not-allowed opacity-60'
@@ -1356,29 +1628,42 @@ export default function InboxDashboardClient({
                       );
                     })()}
 
-                    {/* View Details Button */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenLead(lead);
-                      }}
-                      className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#eef4ff] hover:bg-[#1e3a5f] text-[#1e3a5f] hover:text-white border border-[#d0e1fd] hover:border-[#1e3a5f] transition-all shadow-2xs group cursor-pointer text-xs font-semibold"
-                      title="View form details"
-                      aria-label="View form details"
-                    >
-                      <MessageSquareText className="h-3.5 w-3.5 text-[#2563eb] group-hover:text-white transition-colors" />
-                      <span>View Details</span>
-                      {isMobileUnread && (
-                        <span className="w-2 h-2 rounded-full bg-red-500 shrink-0 animate-pulse ml-0.5" />
-                      )}
-                    </button>
+                    {/* View Conversation / Details Button */}
+                    {(() => {
+                      const isConv = shouldOpenConversation(lead);
+                      return (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (isConv) openWhatsappHistory(lead);
+                            else handleOpenLead(lead);
+                          }}
+                          className={`relative inline-flex min-h-[40px] items-center gap-1.5 px-3 rounded-lg transition-all shadow-2xs group cursor-pointer text-xs font-semibold ${
+                            isConv
+                              ? 'bg-emerald-50 hover:bg-[#1ea952] text-emerald-700 hover:text-white border border-emerald-200 hover:border-[#1ea952]'
+                              : 'bg-[#eef4ff] hover:bg-[#1e3a5f] text-[#1e3a5f] hover:text-white border border-[#d0e1fd] hover:border-[#1e3a5f]'
+                          }`}
+                          title={isConv ? 'WhatsApp conversation' : 'View form details'}
+                          aria-label={isConv ? 'WhatsApp conversation' : 'View form details'}
+                        >
+                          <MessageSquareText className={`h-3.5 w-3.5 transition-colors ${isConv ? 'text-emerald-700 group-hover:text-white' : 'text-[#2563eb] group-hover:text-white'}`} />
+                          <span>{isConv ? 'Conversation' : 'View Details'}</span>
+                          {isMobileUnread && (
+                            <span className="w-2 h-2 rounded-full bg-red-500 shrink-0 animate-pulse ml-0.5" />
+                          )}
+                        </button>
+                      );
+                    })()}
                   </div>
                 </div>
               )})
             ) : (
               <div className="p-8 text-center text-[#5a6a82]">
                 <Inbox className="h-8 w-8 text-[#8a99ad] mx-auto mb-2" />
-                <span className="font-medium text-sm">No inbox messages found.</span>
+                <span className="font-medium text-sm">
+                  {selectedSource === 'whatsapp' ? 'No WhatsApp leads found.' : 'No inbox messages found.'}
+                </span>
               </div>
             )}
           </div>
@@ -1482,7 +1767,7 @@ export default function InboxDashboardClient({
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-base sm:text-lg font-bold text-[#0f1d33]">
-                        Form Submission Details
+                        {data.isWhatsApp && !data.isMeta ? 'WhatsApp Inquiry Details' : 'Form Submission Details'}
                       </h2>
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ${
                         data.isMeta 
@@ -1493,6 +1778,12 @@ export default function InboxDashboardClient({
                       }`}>
                         {data.sourceType}
                       </span>
+                      {data.isMeta && data.isWhatsApp && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
+                          <WhatsAppIcon className="w-3 h-3" />
+                          WhatsApp
+                        </span>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[#5a6a82] mt-1">
                       <span className="font-semibold text-[#1e3a5f]">{data.formName}</span>
@@ -1600,51 +1891,63 @@ export default function InboxDashboardClient({
                   </div>
                 </div>
 
-                {/* Dynamic Form Responses Header */}
-                <div className="flex items-center justify-between pt-1">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[#2563eb]" />
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#1e3a5f]">
-                      Information Filled in Form ({data.fields.length} {data.fields.length === 1 ? 'Field' : 'Fields'})
-                    </h3>
-                  </div>
-                  <span className="text-[11px] text-[#8a99ad]">Dynamic Form Data</span>
-                </div>
+                {/* Dynamic Form Responses (always shown for Meta/non-WhatsApp; shown for WhatsApp only if custom fields or empty history) */}
+                {(data.fields.length > 0 || !data.isWhatsApp || data.isMeta || !(formDetailsLead.lead_activities?.length > 0)) && (
+                  <>
+                    <div className="flex items-center justify-between pt-1">
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-[#2563eb]" />
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-[#1e3a5f]">
+                          {data.isWhatsApp && !data.isMeta
+                            ? `Lead Details & Notes (${data.fields.length} ${data.fields.length === 1 ? 'Field' : 'Fields'})`
+                            : `Information Filled in Form (${data.fields.length} ${data.fields.length === 1 ? 'Field' : 'Fields'})`}
+                        </h3>
+                      </div>
+                      <span className="text-[11px] text-[#8a99ad]">
+                        {data.isWhatsApp && !data.isMeta ? 'WhatsApp Lead' : 'Dynamic Form Data'}
+                      </span>
+                    </div>
 
-                {/* Form Responses Cards Grid */}
-                {data.fields.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {data.fields.map((field, idx) => {
-                      const isFullWidth = field.value.length > 50 || field.highlight || field.category === 'action';
-                      return (
-                        <div
-                          key={`resp-${idx}`}
-                          className={`bg-white p-3.5 rounded-xl border transition-all ${
-                            field.highlight
-                              ? 'border-blue-200 bg-blue-50/40 sm:col-span-2'
-                              : isFullWidth
-                                ? 'border-[#e8ecf2] sm:col-span-2'
-                                : 'border-[#e8ecf2]'
-                          } shadow-xs hover:border-[#1e3a5f]/30`}
-                        >
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#5a6a82] block mb-1">
-                            {field.label}
-                          </span>
-                          <p className="text-xs sm:text-sm font-semibold text-[#0f1d33] leading-relaxed whitespace-pre-wrap break-words">
-                            {field.value}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="bg-white rounded-xl border border-dashed border-[#d0d7e2] p-6 text-center">
-                    <FileText className="w-8 h-8 text-[#8a99ad] mx-auto mb-2" />
-                    <h4 className="text-xs font-bold text-[#0f1d33]">Standard Form Submission</h4>
-                    <p className="text-xs text-[#5a6a82] mt-1 max-w-sm mx-auto">
-                      The user submitted primary contact details without additional custom questionnaire fields.
-                    </p>
-                  </div>
+                    {/* Form Responses Cards Grid */}
+                    {data.fields.length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {data.fields.map((field, idx) => {
+                          const isFullWidth = field.value.length > 50 || field.highlight || field.category === 'action';
+                          return (
+                            <div
+                              key={`resp-${idx}`}
+                              className={`bg-white p-3.5 rounded-xl border transition-all ${
+                                field.highlight
+                                  ? 'border-blue-200 bg-blue-50/40 sm:col-span-2'
+                                  : isFullWidth
+                                    ? 'border-[#e8ecf2] sm:col-span-2'
+                                    : 'border-[#e8ecf2]'
+                              } shadow-xs hover:border-[#1e3a5f]/30`}
+                            >
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-[#5a6a82] block mb-1">
+                                {field.label}
+                              </span>
+                              <p className="text-xs sm:text-sm font-semibold text-[#0f1d33] leading-relaxed whitespace-pre-wrap break-words">
+                                {field.value}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="bg-white rounded-xl border border-dashed border-[#d0d7e2] p-6 text-center">
+                        <FileText className="w-8 h-8 text-[#8a99ad] mx-auto mb-2" />
+                        <h4 className="text-xs font-bold text-[#0f1d33]">
+                          {data.isWhatsApp && !data.isMeta ? 'WhatsApp Lead' : 'Standard Form Submission'}
+                        </h4>
+                        <p className="text-xs text-[#5a6a82] mt-1 max-w-sm mx-auto">
+                          {data.isWhatsApp && !data.isMeta
+                            ? 'This lead has primary contact details without additional notes or custom fields.'
+                            : 'The user submitted primary contact details without additional custom questionnaire fields.'}
+                        </p>
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {/* Activity & Message History Log */}
@@ -1719,6 +2022,16 @@ export default function InboxDashboardClient({
 
                 <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <FollowUpButton lead={formDetailsLead} canEdit={canChangeStatus} size="md" onClick={() => setFollowUpLead(formDetailsLead)} />
+                  {data.isWhatsApp && (
+                    <button
+                      type="button"
+                      onClick={() => openWhatsappHistory(formDetailsLead)}
+                      className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Conversation</span>
+                    </button>
+                  )}
                   {waUrl && (
                     <a
                       href={waUrl}

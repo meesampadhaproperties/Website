@@ -14,12 +14,77 @@ export interface LeadSourceOption {
 export const FALLBACK_SOURCE_KEYS: readonly string[] = ['meta', 'website', 'whatsapp']
 
 /**
- * Inbox = Meta leads only (REQ-98). Every lead that has a Meta form submission carries
- * the form id (new Meta leads, and existing leads that later submit a Meta form);
- * manually added leads and other sources don't.
+ * Inbox = Meta leads + WhatsApp leads.
+ * - Meta leads carry a `form_id` (new Meta leads, and existing leads that later submit a Meta form).
+ * - WhatsApp leads carry `source_page` matching `whatsapp` (from the WhatsApp bot or manual/import),
+ *   or have inbound WhatsApp chat activities recorded on their lead.
+ * Manually added and website leads without either stay on the Leads page (REQ-98).
  */
 export function onlyMetaLeads<Q>(query: Q): Q {
   return (query as any).not('form_id', 'is', null)
+}
+
+export type InboxSource = 'all' | 'meta' | 'whatsapp'
+
+export const INBOX_SOURCE_OPTIONS: ReadonlyArray<{ value: InboxSource; label: string }> = [
+  { value: 'all', label: 'All' },
+  { value: 'meta', label: 'Meta' },
+  { value: 'whatsapp', label: 'WhatsApp' },
+]
+
+/** Inbound WhatsApp activity types stored on lead_activities (current bot + older bot). */
+export const WHATSAPP_INBOUND_ACTIVITY_TYPES: readonly string[] = [
+  'whatsapp_in',
+  'whatsapp_message',
+  'Incoming WhatsApp',
+]
+
+export function normalizeInboxSource(value?: string | null): InboxSource {
+  const v = String(value || '').trim().toLowerCase()
+  if (v === 'meta' || v === 'whatsapp') return v
+  return 'all'
+}
+
+export function isWhatsAppLead(
+  lead: {
+    source_page?: string | null
+    has_whatsapp?: boolean
+    lead_activities?: Array<{ activity_type?: string | null }> | null
+  } | null | undefined
+): boolean {
+  if (!lead) return false
+  if (lead.has_whatsapp === true) return true
+  if (String(lead.source_page || '').toLowerCase().includes('whatsapp')) return true
+  return (lead.lead_activities || []).some((a) => {
+    const t = String(a?.activity_type || '').trim().toLowerCase()
+    return t === 'whatsapp_in' || t === 'whatsapp_message' || t.includes('incoming whatsapp')
+  })
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Applies the Inbox source scope/filter to a Supabase `leads` query.
+ * `extraLeadIds` holds UUIDs of leads with non-WhatsApp `source_page` that received inbound WhatsApp chat.
+ */
+export function applyInboxSourceFilter<Q>(
+  query: Q,
+  source: InboxSource = 'all',
+  extraLeadIds: readonly string[] = []
+): Q {
+  const safeIds = extraLeadIds.filter((id) => UUID_RE.test(String(id || '')))
+  if (source === 'meta') {
+    return onlyMetaLeads(query)
+  }
+  if (source === 'whatsapp') {
+    if (safeIds.length > 0) {
+      return (query as any).or(`source_page.ilike.%whatsapp%,id.in.(${safeIds.join(',')})`)
+    }
+    return (query as any).ilike('source_page', '%whatsapp%')
+  }
+  const parts = ['form_id.not.is.null', 'source_page.ilike.%whatsapp%']
+  if (safeIds.length > 0) parts.push(`id.in.(${safeIds.join(',')})`)
+  return (query as any).or(parts.join(','))
 }
 
 /** True for leads the CRM captured itself (Meta Lead Ads), whose source must not be edited. */
