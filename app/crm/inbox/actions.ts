@@ -4,9 +4,55 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { checkActionAccess } from '@/lib/auth/permissions'
 import { getDayBoundsIst, getIstCurrentDateString, getIstDaysAgoDateString } from '@/lib/timezone'
 import { isFollowUpActivity } from '@/lib/lead-status'
-import { onlyMetaLeads } from '@/lib/lead-source'
+import {
+  applyInboxSourceFilter,
+  normalizeInboxSource,
+  onlyMetaLeads,
+  WHATSAPP_INBOUND_ACTIVITY_TYPES,
+  type InboxSource,
+} from '@/lib/lead-source'
 
 export type InboxDateRange = 'all' | 'today' | 'yesterday' | '7d' | '30d'
+export type { InboxSource }
+
+/**
+ * Finds lead IDs that received inbound WhatsApp bot messages even when their `source_page`
+ * is not `whatsapp` (e.g. an existing Meta/website lead who later chatted on WhatsApp).
+ * Bounded to keep PostgREST `id.in.(...)` URLs well within HTTP limits.
+ */
+async function getExtraWhatsAppLeadIds(
+  supabase: ReturnType<typeof createServiceClient>,
+  source: InboxSource
+): Promise<string[]> {
+  if (source === 'meta') return []
+  try {
+    const { data, error } = await supabase
+      .from('lead_activities')
+      .select('lead_id, leads!inner(source_page, form_id)')
+      .in('activity_type', [...WHATSAPP_INBOUND_ACTIVITY_TYPES])
+      .order('created_at', { ascending: false })
+      .limit(1000)
+
+    if (error || !data) return []
+
+    const ids: string[] = []
+    const seen = new Set<string>()
+    for (const row of data as any[]) {
+      const leadId = String(row.lead_id || '').trim()
+      if (!leadId || seen.has(leadId)) continue
+      const lead = Array.isArray(row.leads) ? row.leads[0] : row.leads
+      const hasWaSource = String(lead?.source_page || '').toLowerCase().includes('whatsapp')
+      if (hasWaSource) continue
+      if (source === 'all' && lead?.form_id) continue
+      seen.add(leadId)
+      ids.push(leadId)
+      if (ids.length >= 120) break
+    }
+    return ids
+  } catch {
+    return []
+  }
+}
 
 /** IST-aligned UTC bounds for a date preset (null = no date filter) */
 function getInboxDateBounds(range?: InboxDateRange): { startUtc: string; endUtc: string } | null {
@@ -51,7 +97,8 @@ export async function getInboxLeadsWithActivity(
   filters?: {
     project?: string,
     formId?: string,
-    dateRange?: InboxDateRange
+    dateRange?: InboxDateRange,
+    source?: InboxSource
   }
 ) {
   const auth = await checkActionAccess('inbox', 'view')
@@ -60,14 +107,16 @@ export async function getInboxLeadsWithActivity(
   const supabase = createServiceClient() // guarded by checkActionAccess/requireAdmin above; tables are server-only
   const from = (page - 1) * limit
   const to = from + limit - 1
+  const source = normalizeInboxSource(filters?.source)
+  const extraWhatsAppIds = await getExtraWhatsAppLeadIds(supabase, source)
   
-  // Build query for inbox leads: Meta leads only (manual and other sources stay on the Leads page)
-  let query = onlyMetaLeads(supabase
+  // Build query for inbox leads: Meta leads and WhatsApp leads (manual/website sources stay on Leads page)
+  let query = applyInboxSourceFilter(supabase
     .from('leads')
     .select(`
       *,
       lead_activities (*)
-    `, { count: 'exact' }))
+    `, { count: 'exact' }), source, extraWhatsAppIds)
 
   // Apply project filter
   if (filters?.project && filters.project !== 'all') {
@@ -80,9 +129,9 @@ export async function getInboxLeadsWithActivity(
     query = query.gte('created_at', bounds.startUtc).lte('created_at', bounds.endUtc)
   }
 
-  // Apply form filter (matches form_id column or source_page text)
+  // Apply form filter (matches form_id column or source_page text; only applicable when not filtering to WhatsApp-only)
   // formId is interpolated into a PostgREST filter string: allow only plain identifiers (no , ( ) . : % injection)
-  if (filters?.formId && filters.formId !== 'all' && /^[A-Za-z0-9_-]{1,64}$/.test(filters.formId)) {
+  if (source !== 'whatsapp' && filters?.formId && filters.formId !== 'all' && /^[A-Za-z0-9_-]{1,64}$/.test(filters.formId)) {
     query = query.or(`form_id.eq.${filters.formId},source_page.ilike.%${filters.formId}%`)
   }
 
@@ -116,13 +165,14 @@ export async function getInboxAnalytics() {
 
   const supabase = createServiceClient() // guarded by checkActionAccess/requireAdmin above; tables are server-only
   
-  // All Meta leads (the Inbox's scope) to compute accurate analytics without pagination limits
-  const { data, count } = await onlyMetaLeads(supabase
+  // All Inbox leads (Meta + WhatsApp) to compute accurate analytics without pagination limits
+  const extraWhatsAppIds = await getExtraWhatsAppLeadIds(supabase, 'all')
+  const { data, count } = await applyInboxSourceFilter(supabase
     .from('leads')
     .select(`
       id,
       lead_activities ( activity_type )
-    `, { count: 'exact' }))
+    `, { count: 'exact' }), 'all', extraWhatsAppIds)
 
   if (!data) return { totalLeads: 0, totalInteractions: 0, totalCallbacks: 0 }
 
@@ -141,10 +191,11 @@ export async function getInboxUnreadCount(viewedIds: string[] = []) {
     if (!auth.authorized) return 0
 
     const supabase = createServiceClient() // guarded by checkActionAccess/requireAdmin above; tables are server-only
-    // Same scope as the Inbox: Meta leads only
-    const { data, error } = await onlyMetaLeads(supabase
+    // Same scope as the Inbox: Meta and WhatsApp leads
+    const extraWhatsAppIds = await getExtraWhatsAppLeadIds(supabase, 'all')
+    const { data, error } = await applyInboxSourceFilter(supabase
       .from('leads')
-      .select('id'))
+      .select('id'), 'all', extraWhatsAppIds)
       .or('status.eq.new,status.is.null')
       .order('created_at', { ascending: false })
       .limit(500)
