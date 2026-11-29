@@ -95,8 +95,8 @@ export const sendWhatsAppTemplate = (to: string, firstName: string, message: str
 
 const sendText = (to: string, body: string) => send(to, { type: 'text', text: { body: body.slice(0, 4000), preview_url: false } })
 
-const sendButtons = (to: string, body: string, buttons: { id: string; title: string }[]) =>
-  send(to, {
+const sendButtonsRaw = (to: string, body: string, buttons: { id: string; title: string }[]) =>
+  sendRaw(to, {
     type: 'interactive',
     interactive: {
       type: 'button',
@@ -104,6 +104,9 @@ const sendButtons = (to: string, body: string, buttons: { id: string; title: str
       action: { buttons: buttons.slice(0, 3).map((b) => ({ type: 'reply', reply: { id: b.id, title: clip(b.title, 20) } })) },
     },
   })
+
+const sendButtons = async (to: string, body: string, buttons: { id: string; title: string }[]) =>
+  (await sendButtonsRaw(to, body, buttons)).ok
 
 const sendList = (to: string, body: string, rows: { id: string; title: string; description?: string }[]) =>
   send(to, {
@@ -122,8 +125,14 @@ const sendDocument = (to: string, link: string, filename: string, caption: strin
 
 const MENU_BUTTONS = [{ id: 'explore', title: 'Explore projects' }, { id: 'contact', title: 'Contact us' }]
 
+export const botWelcomeMenuText = (companyName = COMPANY_NAME) =>
+  `Welcome to ${companyName}! 🏡\n\nPlease select an option.`
+
+export const sendWhatsAppWelcomeMenu = (to: string, companyName = COMPANY_NAME) =>
+  sendButtonsRaw(to, botWelcomeMenuText(companyName), MENU_BUTTONS)
+
 async function replyWelcome(to: string) {
-  await sendButtons(to, `Welcome to ${COMPANY_NAME}! 🏡\n\nPlease select an option.`, MENU_BUTTONS)
+  await sendWhatsAppWelcomeMenu(to, COMPANY_NAME)
 }
 
 async function replyContact(to: string) {

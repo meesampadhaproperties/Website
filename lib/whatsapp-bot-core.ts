@@ -33,6 +33,36 @@ export interface WaIncoming {
   actionTitle: string
 }
 
+const TEMPLATE_BUTTON_ACTION_IDS: Record<string, string> = {
+  explore: 'explore',
+  'explore projects': 'explore',
+  contact: 'contact',
+  'contact us': 'contact',
+  menu: 'menu',
+  'main menu': 'menu',
+}
+
+function parseReplyAction(m: any): { actionId: string | null; actionTitle: string } {
+  const reply = m?.interactive?.button_reply || m?.interactive?.list_reply
+  if (reply) {
+    return {
+      actionId: reply?.id ? String(reply.id) : null,
+      actionTitle: reply?.title ? String(reply.title) : '',
+    }
+  }
+  // Template quick-reply taps arrive as type "button" with { text, payload } instead of interactive.button_reply
+  if (m?.button && (m.button.text || m.button.payload)) {
+    const title = String(m.button.text || m.button.payload || '').trim()
+    const payload = String(m.button.payload || '').trim()
+    const mapped =
+      TEMPLATE_BUTTON_ACTION_IDS[payload.toLowerCase()] ||
+      TEMPLATE_BUTTON_ACTION_IDS[title.toLowerCase()] ||
+      (payload || null)
+    return { actionId: mapped, actionTitle: title }
+  }
+  return { actionId: null, actionTitle: '' }
+}
+
 /** Pulls every customer message out of a WhatsApp webhook payload (ignores delivery receipts etc.). */
 export function parseIncoming(body: any): WaIncoming[] {
   const out: WaIncoming[] = []
@@ -51,15 +81,15 @@ export function parseIncoming(body: any): WaIncoming[] {
         if (!id || !from) continue
         // A reaction (emoji on a message) or a system notice is not a request: don't answer it with the menu
         if (IGNORED_TYPES.has(String(m?.type || ''))) continue
-        const reply = m?.interactive?.button_reply || m?.interactive?.list_reply
+        const { actionId, actionTitle } = parseReplyAction(m)
         out.push({
           id, from,
           name: names.get(from) || '',
           timestamp: Number(m?.timestamp) || 0,
           type: String(m?.type || ''),
           text: m?.type === 'text' ? String(m?.text?.body || '').trim() : '',
-          actionId: reply?.id ? String(reply.id) : null,
-          actionTitle: reply?.title ? String(reply.title) : '',
+          actionId,
+          actionTitle,
         })
       }
     }

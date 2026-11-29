@@ -33,6 +33,7 @@ import SmsTemplatesDisabled from './components/SmsTemplatesDisabled'
 import { SMS_ENABLED } from '@/lib/sms'
 import EnquiryTypeManager from './components/EnquiryTypeManager'
 import EmailTemplate from './components/EmailTemplate'
+import WhatsAppWelcome from './components/WhatsAppWelcome'
 
 interface ModulesClientProps {
   initialRecipients: ReportRecipient[]
@@ -413,6 +414,11 @@ export default function ModulesClient({ initialRecipients, initialWaRecipients, 
       {/* Welcome Email Template Module */}
       <div className="mb-6">
         <EmailTemplate />
+      </div>
+
+      {/* Automatic WhatsApp Welcome Module */}
+      <div className="mb-6">
+        <WhatsAppWelcome />
       </div>
 
       {/* SMS Templates (MSG91) Module */}
