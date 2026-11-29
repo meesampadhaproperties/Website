@@ -265,9 +265,8 @@ export default function MessageComposer({
                             <p className="mt-0.5">They messaged the bot in the last 24 hours.</p>
                           </div>
                           <div>
-                            <p className="font-bold">⏭️ Will be skipped: {plural(waWindow.outside, 'lead')}</p>
-                            <p className="mt-0.5">They have not messaged the bot in the last 24 hours. Sending to them costs about ₹{setup.waCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })} per message, so the bot does not send to them.</p>
-                            {waWindow.outside > 0 && <p className="mt-0.5">To message them, use <b>&quot;Open in WhatsApp (my phone)&quot;</b> above. That is free.</p>}
+                            <p className="font-bold">💰 Will be sent (paid): {plural(waWindow.outside, 'lead')}</p>
+                            <p className="mt-0.5">They have not messaged the bot in the last 24 hours, so they get an approved template message. About ₹{setup.waCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })} per message is cut from your WhatsApp wallet{waWindow.outside > 0 ? ` (about ₹${(waWindow.outside * setup.waCost).toLocaleString('en-IN', { maximumFractionDigits: 2 })} now)` : ''}.</p>
                           </div>
                           {waWindow.noPhone > 0 && (
                             <div>
@@ -280,10 +279,10 @@ export default function MessageComposer({
                     </div>
                     <p className="text-[11px] text-[#8a99ad]">{PERSONALIZE_HINT} Each message is saved in the lead&apos;s WhatsApp Activity.</p>
                     {error && <p className="text-xs font-semibold text-red-600" role="alert">{error}</p>}
-                    <button type="button" disabled={busy || !customText.trim() || !waWindow || waWindow.inWindow === 0}
+                    <button type="button" disabled={busy || !customText.trim() || !waWindow || waWindow.inWindow + waWindow.outside === 0}
                       onClick={() => run(() => sendWhatsAppViaBot(ids, customText), 'WhatsApp message')}
                       className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#1ea952] px-4 text-sm font-semibold text-white hover:bg-[#178a43] disabled:opacity-60 cursor-pointer">
-                      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send by bot{waWindow && waWindow.inWindow > 1 ? ` to ${waWindow.inWindow} leads` : ''}
+                      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send by bot{waWindow && waWindow.inWindow + waWindow.outside > 1 ? ` to ${waWindow.inWindow + waWindow.outside} leads` : ''}
                     </button>
                   </>
                 )
