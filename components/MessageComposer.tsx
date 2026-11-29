@@ -31,7 +31,7 @@ export default function MessageComposer({
   onClose: () => void
 }) {
   const [channel, setChannel] = useState<MessageChannel>(initialChannel)
-  const [setup, setSetup] = useState<{ email: boolean; smsKey: boolean; waBot: boolean; smsTemplates: { id: string; name: string; body: string }[] } | null>(null)
+  const [setup, setSetup] = useState<{ email: boolean; smsKey: boolean; waBot: boolean; waCost: number; smsTemplates: { id: string; name: string; body: string }[] } | null>(null)
   const [subject, setSubject] = useState('')
   const [emailBody, setEmailBody] = useState('')
   const [smsMode, setSmsMode] = useState<'template' | 'phone'>('template')
@@ -50,7 +50,7 @@ export default function MessageComposer({
       setSetup(res)
       if (!res.smsKey || res.smsTemplates.length === 0) setSmsMode('phone')
       if (res.smsTemplates.length === 1) pickTemplate(res.smsTemplates[0])
-    }).catch(() => setSetup({ email: false, smsKey: false, waBot: false, smsTemplates: [] }))
+    }).catch(() => setSetup({ email: false, smsKey: false, waBot: false, waCost: 1, smsTemplates: [] }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -256,10 +256,12 @@ export default function MessageComposer({
                       <textarea value={customText} onChange={(e) => setCustomText(e.target.value)} rows={5} maxLength={2000} placeholder={'Hi {name}, we have a new update on {project}...'} className={`${input} mt-1 py-2 resize-y`} />
                     </label>
                     <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-emerald-900">
-                      <p className="font-semibold">Free: sent from the bot number, only to people who messaged it in the last 24 hours.</p>
-                      <p className="mt-1">
+                      <p className="font-semibold">Note</p>
+                      <p className="mt-1"><b>Free:</b> people who have messaged the bot in the last 24 hours.</p>
+                      <p className="mt-0.5"><b>Cost:</b> people who have not messaged the bot in the last 24 hours. About ₹{setup.waCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })} per message (an approved template is needed). They are skipped here, so you are never charged by accident.</p>
+                      <p className="mt-1.5 font-semibold">
                         {!waWindow ? 'Checking who can receive it...'
-                          : `${plural(waWindow.inWindow, 'lead')} can receive it now${waWindow.outside ? `; ${waWindow.outside} messaged longer ago (or never) and will be skipped` : ''}${waWindow.noPhone ? `; ${waWindow.noPhone} have no valid mobile` : ''}.`}
+                          : `${plural(waWindow.inWindow, 'lead')} can receive it now (free)${waWindow.outside ? `; ${waWindow.outside} messaged longer ago (or never) and will be skipped` : ''}${waWindow.noPhone ? `; ${waWindow.noPhone} have no valid mobile` : ''}.`}
                       </p>
                       {waWindow && waWindow.outside > 0 && <p className="mt-1 text-emerald-800">For the skipped ones, use &quot;Open in WhatsApp (my phone)&quot;.</p>}
                     </div>

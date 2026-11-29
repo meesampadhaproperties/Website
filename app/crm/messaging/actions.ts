@@ -42,11 +42,11 @@ export interface SendSummary {
 }
 
 /** What's set up on this deployment, for the composer. */
-export async function getMessagingSetup(): Promise<{ email: boolean; smsKey: boolean; waBot: boolean; smsTemplates: { id: string; name: string; body: string }[]; error?: string }> {
+export async function getMessagingSetup(): Promise<{ email: boolean; smsKey: boolean; waBot: boolean; waCost: number; smsTemplates: { id: string; name: string; body: string }[]; error?: string }> {
   const auth = await messagingAccess('view')
-  if (!auth.authorized) return { email: false, smsKey: false, waBot: false, smsTemplates: [], error: auth.error }
+  if (!auth.authorized) return { email: false, smsKey: false, waBot: false, waCost: 1, smsTemplates: [], error: auth.error }
   const { data } = await createServiceClient().from('sms_templates').select('id, name, body').eq('is_active', true).order('name', { ascending: true })
-  return { email: emailConfigured(), smsKey: !!process.env.MSG91_AUTH_KEY, waBot: whatsappCredentialsConfigured(), smsTemplates: data || [] }
+  return { email: emailConfigured(), smsKey: !!process.env.MSG91_AUTH_KEY, waBot: whatsappCredentialsConfigured(), waCost: (() => { const n = Number(process.env.WHATSAPP_COST_PER_MESSAGE); return Number.isFinite(n) && n > 0 ? n : 1 })(), smsTemplates: data || [] }
 }
 
 /** Custom email to one or many leads. {name}/{project} are filled per lead. */

@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import MessageComposer, { type MessageChannel } from '@/components/MessageComposer'
 import { SmsWalletCard } from '@/components/SmsWalletCard'
 import { SmsWalletDisabled } from '@/components/SmsWalletDisabled'
+import { WhatsAppWalletCard } from '@/components/WhatsAppWalletCard'
 import { SMS_ENABLED, SMS_DISABLED_MESSAGE } from '@/lib/sms'
 import { isAutoCapturedLead, sourceLabel } from '@/lib/lead-source'
 import { isValidEmail } from '@/lib/outreach'
@@ -176,7 +177,10 @@ export default function BulkSenderClient({
           <h1 className="flex items-center gap-2 text-xl sm:text-2xl font-bold text-[#0f1d33]"><Send className="h-6 w-6 text-[#1e3a5f]" /> Bulk Sender</h1>
           <p className="mt-1 text-sm text-[#5a6a82]">Select one lead, a few, or all of them, and send an email, SMS or WhatsApp message.</p>
         </div>
-        {SMS_ENABLED ? <SmsWalletCard refreshKey={walletKey} /> : <SmsWalletDisabled />}
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+          <WhatsAppWalletCard canManage={canDelete} />
+          {SMS_ENABLED ? <SmsWalletCard refreshKey={walletKey} /> : <SmsWalletDisabled />}
+        </div>
       </div>
 
       {/* Filters */}
