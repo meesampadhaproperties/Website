@@ -31,7 +31,7 @@ export default function MessageComposer({
   onClose: () => void
 }) {
   const [channel, setChannel] = useState<MessageChannel>(initialChannel)
-  const [setup, setSetup] = useState<{ email: boolean; smsKey: boolean; waBot: boolean; smsTemplates: { id: string; name: string; body: string }[] } | null>(null)
+  const [setup, setSetup] = useState<{ email: boolean; smsKey: boolean; waBot: boolean; waCost: number; smsTemplates: { id: string; name: string; body: string }[] } | null>(null)
   const [subject, setSubject] = useState('')
   const [emailBody, setEmailBody] = useState('')
   const [smsMode, setSmsMode] = useState<'template' | 'phone'>('template')
@@ -50,7 +50,7 @@ export default function MessageComposer({
       setSetup(res)
       if (!res.smsKey || res.smsTemplates.length === 0) setSmsMode('phone')
       if (res.smsTemplates.length === 1) pickTemplate(res.smsTemplates[0])
-    }).catch(() => setSetup({ email: false, smsKey: false, waBot: false, smsTemplates: [] }))
+    }).catch(() => setSetup({ email: false, smsKey: false, waBot: false, waCost: 1, smsTemplates: [] }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -255,20 +255,34 @@ export default function MessageComposer({
                     <label className="block text-xs font-semibold text-[#5a6a82]">Message
                       <textarea value={customText} onChange={(e) => setCustomText(e.target.value)} rows={5} maxLength={2000} placeholder={'Hi {name}, we have a new update on {project}...'} className={`${input} mt-1 py-2 resize-y`} />
                     </label>
-                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-emerald-900">
-                      <p className="font-semibold">Free: sent from the bot number, only to people who messaged it in the last 24 hours.</p>
-                      <p className="mt-1">
-                        {!waWindow ? 'Checking who can receive it...'
-                          : `${plural(waWindow.inWindow, 'lead')} can receive it now${waWindow.outside ? `; ${waWindow.outside} messaged longer ago (or never) and will be skipped` : ''}${waWindow.noPhone ? `; ${waWindow.noPhone} have no valid mobile` : ''}.`}
-                      </p>
-                      {waWindow && waWindow.outside > 0 && <p className="mt-1 text-emerald-800">For the skipped ones, use &quot;Open in WhatsApp (my phone)&quot;.</p>}
+                    <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
+                      {!waWindow ? (
+                        <p className="flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Checking who can get this message...</p>
+                      ) : (
+                        <>
+                          <div>
+                            <p className="font-bold">✅ Will be sent (free): {plural(waWindow.inWindow, 'lead')}</p>
+                            <p className="mt-0.5">They messaged the bot in the last 24 hours.</p>
+                          </div>
+                          <div>
+                            <p className="font-bold">💰 Will be sent (paid): {plural(waWindow.outside, 'lead')}</p>
+                            <p className="mt-0.5">They have not messaged the bot in the last 24 hours, so they get an approved template message. About ₹{setup.waCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })} per message is cut from your WhatsApp wallet{waWindow.outside > 0 ? ` (about ₹${(waWindow.outside * setup.waCost).toLocaleString('en-IN', { maximumFractionDigits: 2 })} now)` : ''}.</p>
+                          </div>
+                          {waWindow.noPhone > 0 && (
+                            <div>
+                              <p className="font-bold">⚠️ No mobile number: {plural(waWindow.noPhone, 'lead')}</p>
+                              <p className="mt-0.5">They cannot be messaged on WhatsApp.</p>
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
                     <p className="text-[11px] text-[#8a99ad]">{PERSONALIZE_HINT} Each message is saved in the lead&apos;s WhatsApp Activity.</p>
                     {error && <p className="text-xs font-semibold text-red-600" role="alert">{error}</p>}
-                    <button type="button" disabled={busy || !customText.trim() || !waWindow || waWindow.inWindow === 0}
+                    <button type="button" disabled={busy || !customText.trim() || !waWindow || waWindow.inWindow + waWindow.outside === 0}
                       onClick={() => run(() => sendWhatsAppViaBot(ids, customText), 'WhatsApp message')}
                       className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#1ea952] px-4 text-sm font-semibold text-white hover:bg-[#178a43] disabled:opacity-60 cursor-pointer">
-                      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send by bot{waWindow && waWindow.inWindow > 1 ? ` to ${waWindow.inWindow} leads` : ''}
+                      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send by bot{waWindow && waWindow.inWindow + waWindow.outside > 1 ? ` to ${waWindow.inWindow + waWindow.outside} leads` : ''}
                     </button>
                   </>
                 )

@@ -79,6 +79,20 @@ async function send(to: string, payload: Record<string, unknown>): Promise<boole
 /** A plain text message (used by the Bulk Sender). Only works inside the 24-hour window; WhatsApp refuses it otherwise. */
 export const sendWhatsAppText = (to: string, body: string) => sendRaw(to, { type: 'text', text: { body: body.slice(0, 4000), preview_url: false } })
 
+/** Approved paid template for leads outside the 24-hour window. Body: "Hello {{1}}, … {{2}} …". Costs money (taken from the WhatsApp wallet by Meta). */
+export const BULK_TEMPLATE_NAME = 'crm_bulk_message'
+export const sendWhatsAppTemplate = (to: string, firstName: string, message: string) =>
+  sendRaw(to, {
+    type: 'template',
+    template: {
+      name: BULK_TEMPLATE_NAME, language: { code: 'en' },
+      components: [{ type: 'body', parameters: [
+        { type: 'text', text: (firstName || 'there').replace(/\s+/g, ' ').slice(0, 60) },
+        { type: 'text', text: message.replace(/\s*\n+\s*/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 900) },
+      ] }],
+    },
+  })
+
 const sendText = (to: string, body: string) => send(to, { type: 'text', text: { body: body.slice(0, 4000), preview_url: false } })
 
 const sendButtons = (to: string, body: string, buttons: { id: string; title: string }[]) =>

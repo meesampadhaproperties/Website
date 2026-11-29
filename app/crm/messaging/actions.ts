@@ -7,7 +7,7 @@ import { emailConfigured, sendEmails } from '@/lib/email'
 import { OUTREACH_MAX_LEADS, isValidEmail, personalize, textToEmailHtml } from '@/lib/outreach'
 import { phoneMatchKey } from '@/lib/lead-phone'
 import { splitByWindow, windowStart } from '@/lib/whatsapp-window'
-import { sendWhatsAppText, whatsappCredentialsConfigured } from '@/lib/whatsapp-bot'
+import { sendWhatsAppText, sendWhatsAppTemplate, whatsappCredentialsConfigured } from '@/lib/whatsapp-bot'
 import { SMS_ENABLED, SMS_DISABLED_MESSAGE, SMS_VALUE_MAX, fillTemplate, msg91Mobile, sendMsg91Sms, templateVariables } from '@/lib/sms'
 
 /**
@@ -42,11 +42,11 @@ export interface SendSummary {
 }
 
 /** What's set up on this deployment, for the composer. */
-export async function getMessagingSetup(): Promise<{ email: boolean; smsKey: boolean; waBot: boolean; smsTemplates: { id: string; name: string; body: string }[]; error?: string }> {
+export async function getMessagingSetup(): Promise<{ email: boolean; smsKey: boolean; waBot: boolean; waCost: number; smsTemplates: { id: string; name: string; body: string }[]; error?: string }> {
   const auth = await messagingAccess('view')
-  if (!auth.authorized) return { email: false, smsKey: false, waBot: false, smsTemplates: [], error: auth.error }
+  if (!auth.authorized) return { email: false, smsKey: false, waBot: false, waCost: 1, smsTemplates: [], error: auth.error }
   const { data } = await createServiceClient().from('sms_templates').select('id, name, body').eq('is_active', true).order('name', { ascending: true })
-  return { email: emailConfigured(), smsKey: !!process.env.MSG91_AUTH_KEY, waBot: whatsappCredentialsConfigured(), smsTemplates: data || [] }
+  return { email: emailConfigured(), smsKey: !!process.env.MSG91_AUTH_KEY, waBot: whatsappCredentialsConfigured(), waCost: (() => { const n = Number(process.env.WHATSAPP_COST_PER_MESSAGE); return Number.isFinite(n) && n > 0 ? n : 1 })(), smsTemplates: data || [] }
 }
 
 /** Custom email to one or many leads. {name}/{project} are filled per lead. */
@@ -236,21 +236,24 @@ export async function sendWhatsAppViaBot(leadIds: string[], body: string): Promi
   const { inWindow, outside, noPhone } = splitByWindow((leads || []) as any[], await activePhoneKeys(db))
 
   const by = await actorName(db, auth.user)
-  const results: { lead: any; message: string; ok: boolean; error?: string }[] = []
-  // A few at a time: fast, and kind to WhatsApp's rate limits
-  for (let i = 0; i < inWindow.length; i += 5) {
-    const batch = inWindow.slice(i, i + 5)
-    results.push(...await Promise.all(batch.map(async (lead) => {
+  const results: { lead: any; message: string; ok: boolean; error?: string; paid?: boolean }[] = []
+  // In the 24h window: free text. Outside it: the paid template (Meta charges the wallet). A few at a time, kind to rate limits.
+  const queue = [...inWindow.map((lead) => ({ lead, paid: false })), ...outside.map((lead) => ({ lead, paid: true }))]
+  for (let i = 0; i < queue.length; i += 5) {
+    results.push(...await Promise.all(queue.slice(i, i + 5).map(async ({ lead, paid }) => {
       const message = personalize(text, lead)
-      const r = await sendWhatsAppText(phoneMatchKey(lead.phone).slice(1), message)
-      return { lead, message, ok: r.ok, error: r.error }
+      const to = phoneMatchKey(lead.phone).slice(1)
+      const r = paid
+        ? await sendWhatsAppTemplate(to, String(lead.name || '').trim().split(/\s+/)[0], text.replace(/\{name\}/gi, String(lead.name || '').trim().split(/\s+/)[0] || 'there'))
+        : await sendWhatsAppText(to, message)
+      return { lead, message, ok: r.ok, error: r.error, paid }
     })))
   }
 
   const at = new Date().toISOString()
   if (results.length) {
     await db.from('lead_activities').insert(results.map((r) => r.ok
-      ? { lead_id: r.lead.id, activity_type: 'whatsapp_out', description: r.message, metadata: { bulk: true, _by_id: auth.user?.id || null, _by_name: by }, created_at: at }
+      ? { lead_id: r.lead.id, activity_type: 'whatsapp_out', description: r.message, metadata: { bulk: true, paid_template: !!r.paid, _by_id: auth.user?.id || null, _by_name: by }, created_at: at }
       : { lead_id: r.lead.id, activity_type: 'whatsapp_failed', description: `WhatsApp not sent by ${by} (${r.error || 'unknown error'}): ${r.message}`, metadata: { bulk: true, _error: r.error || null, _by_name: by }, created_at: at }))
   }
   revalidatePath('/crm/inbox')
@@ -260,7 +263,7 @@ export async function sendWhatsAppViaBot(leadIds: string[], body: string): Promi
     sent: results.length - failed.length,
     failed: failed.length,
     skipped: noPhone.length,
-    outside: outside.length,
+    outside: 0,
     errors: [...new Set(failed.map((r) => r.error || 'Unknown error'))],
   }
 }
