@@ -472,3 +472,11 @@ credentials.md
 
 # Private working notes (not for GitHub)
 WHATSAPP_WELCOME_PLAN.md
+
+# Private: credentials, handover and env files never go to GitHub
+.env.local
+.env.local.example
+.env*.local
+CREDENTIALS.md
+HANDOVER.md
+A_Credential/
