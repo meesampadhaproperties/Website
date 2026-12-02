@@ -462,7 +462,7 @@ scope/
 # SQL lives ONLY in ../A_Requirements/supabase_schema.sql (single source of truth)
 *.sql
 
-# graphify knowledge-graph output (lives in the parent folder; ignored here just in case)
+# graphify knowledge-graph output (local only)
 graphify-out/
 
 # Credentials files (never commit)
