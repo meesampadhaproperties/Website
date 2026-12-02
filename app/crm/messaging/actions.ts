@@ -49,6 +49,37 @@ export async function getMessagingSetup(): Promise<{ email: boolean; smsKey: boo
   return { email: emailConfigured(), smsKey: !!process.env.MSG91_AUTH_KEY, waBot: whatsappCredentialsConfigured(), waCost: (() => { const n = Number(process.env.WHATSAPP_COST_PER_MESSAGE); return Number.isFinite(n) && n > 0 ? n : 1 })(), smsTemplates: data || [] }
 }
 
+export interface EmailQuota {
+  configured: boolean
+  dailyUsed: number; dailyLimit: number
+  monthlyUsed: number; monthlyLimit: number
+  monthlyResetsAt: string | null
+  error?: string
+}
+
+/** Live email allowance from Resend (today and this billing month). The API key stays on the server. */
+export async function getEmailQuota(): Promise<EmailQuota> {
+  const empty: EmailQuota = { configured: false, dailyUsed: 0, dailyLimit: 0, monthlyUsed: 0, monthlyLimit: 0, monthlyResetsAt: null }
+  const auth = await messagingAccess('view')
+  if (!auth.authorized) return { ...empty, error: auth.error }
+  const key = process.env.RESEND_API_KEY
+  if (!key) return empty
+  try {
+    const res = await fetch('https://api.resend.com/usage', { headers: { Authorization: `Bearer ${key}` }, cache: 'no-store', signal: AbortSignal.timeout(8000) })
+    if (!res.ok) return { ...empty, configured: true, error: 'Could not read the email allowance from Resend.' }
+    const j: any = await res.json()
+    const d = j?.emails?.daily, m = j?.emails?.monthly
+    return {
+      configured: true,
+      dailyUsed: Number(d?.used) || 0, dailyLimit: Number(d?.limit) || 0,
+      monthlyUsed: Number(m?.used) || 0, monthlyLimit: Number(m?.limit) || 0,
+      monthlyResetsAt: m?.resets_at || null,
+    }
+  } catch {
+    return { ...empty, configured: true, error: 'Could not reach Resend.' }
+  }
+}
+
 /** Custom email to one or many leads. {name}/{project} are filled per lead. */
 export async function sendEmailToLeads(leadIds: string[], subject: string, body: string): Promise<SendSummary | { error: string }> {
   const auth = await messagingAccess('edit')

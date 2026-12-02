@@ -485,3 +485,4 @@ AGENTS.md
 scripts/
 .claude/
 .mcp.json
+.env (1).local.example

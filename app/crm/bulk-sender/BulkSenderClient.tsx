@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import MessageComposer, { type MessageChannel } from '@/components/MessageComposer'
 import { SmsWalletCard } from '@/components/SmsWalletCard'
 import { SmsWalletDisabled } from '@/components/SmsWalletDisabled'
+import { EmailQuotaCard } from '@/components/EmailQuota'
 import { WhatsAppWalletCard } from '@/components/WhatsAppWalletCard'
 import { SMS_ENABLED, SMS_DISABLED_MESSAGE } from '@/lib/sms'
 import { isAutoCapturedLead, sourceLabel } from '@/lib/lead-source'
@@ -172,14 +173,15 @@ export default function BulkSenderClient({
     <div className="space-y-4 sm:space-y-5">
       {composer && <MessageComposer leads={composer.leads} initialChannel={composer.channel} onClose={() => { setComposer(null); setWalletKey((k) => k + 1) }} />}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-xl sm:text-2xl font-bold text-[#0f1d33]"><Send className="h-6 w-6 text-[#1e3a5f]" /> Bulk Sender</h1>
-          <p className="mt-1 text-sm text-[#5a6a82]">Select one lead, a few, or all of them, and send an email, SMS or WhatsApp message.</p>
+          <p className="mt-1 text-sm text-[#5a6a82]">Select one lead, a few, or all of them, and send an SMS, WhatsApp or email.</p>
         </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-start sm:justify-end">
-          <WhatsAppWalletCard canManage={canDelete} />
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">
           {SMS_ENABLED ? <SmsWalletCard refreshKey={walletKey} /> : <SmsWalletDisabled />}
+          <WhatsAppWalletCard canManage={canDelete} />
+          <EmailQuotaCard refreshKey={walletKey} />
         </div>
       </div>
 
@@ -220,9 +222,9 @@ export default function BulkSenderClient({
             {selected.size > 0 && <button type="button" onClick={() => setSelected(new Map())} className="min-h-[32px] font-semibold text-[#5a6a82] hover:text-[#0f1d33] cursor-pointer">Clear</button>}
           </div>
           <div className={`grid gap-2 sm:flex ${canDelete ? 'grid-cols-2' : 'grid-cols-3'}`}>
-            <button type="button" disabled={!selected.size} onClick={() => open(selectedList, 'email')} className={`${sendBtn} justify-center bg-indigo-600 text-white hover:bg-indigo-700`}><Mail className="h-4 w-4" /> Email</button>
             <button type="button" disabled={SMS_ENABLED && !selected.size} onClick={() => open(selectedList, 'sms')} title={SMS_ENABLED ? undefined : SMS_DISABLED_MESSAGE} aria-disabled={!SMS_ENABLED || undefined} className={`${sendBtn} justify-center ${SMS_ENABLED ? 'bg-sky-600 text-white hover:bg-sky-700' : 'border border-[#e8ecf2] bg-[#f3f5f8] text-[#8a99ad]'}`}><Smartphone className="h-4 w-4" /> SMS</button>
             <button type="button" disabled={!selected.size} onClick={() => open(selectedList, 'whatsapp')} className={`${sendBtn} justify-center bg-[#1ea952] text-white hover:bg-[#178a43]`}><WhatsAppGlyph className="h-4 w-4" /> WhatsApp</button>
+            <button type="button" disabled={!selected.size} onClick={() => open(selectedList, 'email')} className={`${sendBtn} justify-center bg-indigo-600 text-white hover:bg-indigo-700`}><Mail className="h-4 w-4" /> Email</button>
             {canDelete && (
               <button type="button" disabled={!selected.size} onClick={() => setDeleteTargets(selectedList)} className={`${sendBtn} justify-center border border-red-200 bg-white text-red-700 hover:bg-red-50`}><Trash2 className="h-4 w-4" /> Delete</button>
             )}

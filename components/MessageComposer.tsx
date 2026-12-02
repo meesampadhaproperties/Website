@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { phoneMatchKey } from '@/lib/lead-phone'
 import { PERSONALIZE_HINT, isValidEmail, personalize, smsAppUrl, whatsappChatUrl, type OutreachLead } from '@/lib/outreach'
 import { SMS_ENABLED, SMS_DISABLED_MESSAGE, SMS_VALUE_MAX, fillTemplate, templateVariables } from '@/lib/sms'
+import { useEmailQuota } from '@/components/EmailQuota'
 import { getMessagingSetup, getWhatsAppBotWindow, logOutreach, sendEmailToLeads, sendSmsToLeads, sendWhatsAppViaBot, type SendSummary } from '@/app/crm/messaging/actions'
 
 export type MessageChannel = 'email' | 'sms' | 'whatsapp'
@@ -44,6 +45,7 @@ export default function MessageComposer({
   const [waMode, setWaMode] = useState<'chat' | 'bot'>('chat')
   const [waWindow, setWaWindow] = useState<{ inWindow: number; outside: number; noPhone: number } | null>(null)
   const [error, setError] = useState('')
+  const { q: quota, reload: reloadQuota } = useEmailQuota()
 
   useEffect(() => {
     getMessagingSetup().then((res) => {
@@ -67,6 +69,10 @@ export default function MessageComposer({
   const template = setup?.smsTemplates.find((t) => t.id === templateId) || null
   const blanks = templateVariables(template?.body)
   const sample = withPhone[0] || leads[0]
+  const quotaOk = !!quota && quota.configured && !quota.error && quota.dailyLimit > 0
+  const dayLeft = quotaOk ? Math.max(quota!.dailyLimit - quota!.dailyUsed, 0) : 0
+  const monthLeft = quotaOk ? Math.max(quota!.monthlyLimit - quota!.monthlyUsed, 0) : 0
+  const overQuota = quotaOk && withEmail.length > Math.min(dayLeft, monthLeft)
 
   function pickTemplate(t: { id: string; body: string } | null) {
     setTemplateId(t?.id || '')
@@ -100,6 +106,7 @@ export default function MessageComposer({
       if ('error' in res) { setError(res.error); return }
       setSummary(res)
       if (res.sent) toast.success(`${what} sent to ${plural(res.sent, 'lead')}`)
+      if (channel === 'email') reloadQuota()
     } catch {
       setError('Could not send. Please try again.')
     } finally {
@@ -143,9 +150,9 @@ export default function MessageComposer({
         </div>
 
         <div className="flex border-b border-[#e8ecf2] px-2" role="tablist">
-          {tab('email', 'Email', Mail, withEmail.length)}
           {tab('sms', 'SMS', Smartphone, withPhone.length)}
           {tab('whatsapp', 'WhatsApp', WhatsAppGlyph, withPhone.length)}
+          {tab('email', 'Email', Mail, withEmail.length)}
         </div>
 
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
@@ -179,8 +186,14 @@ export default function MessageComposer({
                 <textarea value={emailBody} onChange={(e) => setEmailBody(e.target.value)} rows={6} maxLength={10000} placeholder={'Hi {name},\n\nThank you for your interest in {project}...'} className={`${input} mt-1 py-2 resize-y`} />
               </label>
               <p className="text-[11px] text-[#8a99ad]">{PERSONALIZE_HINT} Goes to {plural(withEmail.length, 'lead')} with an email{leads.length > withEmail.length ? `; ${leads.length - withEmail.length} without one are skipped` : ''}.</p>
+              {quotaOk && (
+                <p className={`rounded-lg border p-2.5 text-xs ${overQuota ? 'border-red-200 bg-red-50 text-red-800' : 'border-indigo-200 bg-indigo-50 text-indigo-900'}`}>
+                  Emails left: <b>{dayLeft.toLocaleString('en-IN')}</b> today · <b>{monthLeft.toLocaleString('en-IN')}</b> this month.
+                  {overQuota && ` You are sending to ${withEmail.length}, which is more than your allowance. Choose fewer leads.`}
+                </p>
+              )}
               {error && <p className="text-xs font-semibold text-red-600" role="alert">{error}</p>}
-              <button type="button" disabled={busy || !setup.email || !subject.trim() || !emailBody.trim() || withEmail.length === 0}
+              <button type="button" disabled={busy || overQuota || !setup.email || !subject.trim() || !emailBody.trim() || withEmail.length === 0}
                 onClick={() => run(() => sendEmailToLeads(ids, subject, emailBody), 'Email')}
                 className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0f1d33] px-4 text-sm font-semibold text-white hover:bg-[#1e3a5f] disabled:opacity-60 cursor-pointer">
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send email{withEmail.length > 1 ? ` to ${withEmail.length} leads` : ''}
