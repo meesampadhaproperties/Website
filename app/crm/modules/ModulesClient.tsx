@@ -398,11 +398,6 @@ export default function ModulesClient({ initialRecipients, initialWaRecipients, 
         </p>
       </div>
 
-      {/* Kill Switches */}
-      <div className="mb-6">
-        <KillSwitchesCard />
-      </div>
-
       {/* Lead Pipeline & Statuses Module */}
       <div className="mb-6">
         <LeadStatusManager initialStatuses={initialLeadStatuses} />
@@ -537,6 +532,11 @@ export default function ModulesClient({ initialRecipients, initialWaRecipients, 
             onDeleteWa={handleDeleteWa}
           />
         </div>
+      </div>
+
+      {/* Kill Switches (last) */}
+      <div className="mt-6">
+        <KillSwitchesCard />
       </div>
     </div>
   )
