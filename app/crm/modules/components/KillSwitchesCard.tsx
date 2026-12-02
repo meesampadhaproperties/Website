@@ -28,6 +28,7 @@ export default function KillSwitchesCard() {
     if (!res.success || !res.data) { toast.error(res.error || 'Could not change the switch'); return }
     setState(res.data)
     toast.success(`${SWITCH_INFO[confirm.key].label} switched ${confirm.on ? 'on' : 'off'}`)
+    if (res.catchUpDays) toast.info(`Collecting Meta leads missed in the last ${res.catchUpDays} days. This runs in the background.`)
     setConfirm(null); setReason('')
     window.dispatchEvent(new CustomEvent('crm:kill_switch_changed'))
     load()

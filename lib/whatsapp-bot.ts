@@ -284,6 +284,12 @@ async function handleMessage(m: WaIncoming) {
   if (seen && seen.length > 0) return
   if (m.timestamp && Date.now() / 1000 - m.timestamp > MAX_MESSAGE_AGE_SECONDS) return
 
+  // Kill Switch (Modules): CRM off means no new leads. A new number gets no reply either (nothing would be saved, so a repeat delivery would be answered twice).
+  if (!(await isSwitchOn('crm', db))) {
+    const [known] = await findLeadsByPhone(db, canonicalPhoneNumber(m.from), 'id', 1)
+    if (!known) return
+  }
+
   const action = routeAction(m)
   // Exactly what the customer typed, or the button they tapped
   const said = m.text ? clip(m.text, 1000) : m.actionTitle || `[${m.type || 'message'}]`
