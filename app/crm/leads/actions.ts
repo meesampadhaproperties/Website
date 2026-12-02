@@ -13,6 +13,7 @@ import { FOLLOW_UP_ACTIVITY, activityLabel, validateFollowUp, type FollowUpInput
 import { FALLBACK_SOURCE_KEYS, resolveLeadSource } from '@/lib/lead-source'
 import { findLeadsByPhone, phoneMatchKey } from '@/lib/lead-phone'
 import { loadEnquiryTypes } from '@/lib/enquiry-types'
+import { loadBudgets, resolveBudget } from '@/lib/lead-budget'
 import { WHATSAPP_ACTIVITY_TYPES } from '@/lib/whatsapp-activity'
 import {
   ENQUIRY_ACTIVITY_TYPES, mergeEnquiryProjects, resolveEnquiryType, resolveProjectChoice, type ProjectOption,
@@ -208,6 +209,8 @@ export async function createLead(formData: FormData): Promise<LeadSaveResult> {
   if ('error' in projectChoice) return { error: projectChoice.error }
   const enquiryChoice = resolveEnquiryType(formText(formData, 'enquiry_type'), null, await loadEnquiryTypes(supabase))
   if ('error' in enquiryChoice) return { error: enquiryChoice.error }
+  const budgetChoice = resolveBudget(formText(formData, 'budget'), await loadBudgets(supabase))
+  if ('error' in budgetChoice) return { error: budgetChoice.error }
 
   const details: EnquiryDetails = {
     project: 'value' in projectChoice ? projectChoice.value : null,
@@ -254,6 +257,7 @@ export async function createLead(formData: FormData): Promise<LeadSaveResult> {
       project: details.project?.name || null,
       project_id: details.project?.id || null,
       enquiry_type: details.enquiryType,
+      budget: 'value' in budgetChoice ? budgetChoice.value : null,
       enquiry_count: 1,
       last_enquiry_at: now,
       enquiry_projects: details.project ? [details.project.name] : [],
@@ -298,6 +302,8 @@ export async function updateLead(id: string, formData: FormData): Promise<LeadSa
   if ('error' in projectChoice) return { error: projectChoice.error }
   const enquiryChoice = resolveEnquiryType(formText(formData, 'enquiry_type'), current.enquiry_type, await loadEnquiryTypes(supabase))
   if ('error' in enquiryChoice) return { error: enquiryChoice.error }
+  const budgetChoice = resolveBudget(formText(formData, 'budget'), await loadBudgets(supabase))
+  if ('error' in budgetChoice) return { error: budgetChoice.error }
 
   const { data, error } = await supabase
     .from('leads')
@@ -317,6 +323,7 @@ export async function updateLead(id: string, formData: FormData): Promise<LeadSa
         enquiry_projects: mergeEnquiryProjects(current.enquiry_projects, projectChoice.value?.name, true),
       } : {}),
       ...('value' in enquiryChoice ? { enquiry_type: enquiryChoice.value } : {}),
+      ...('value' in budgetChoice ? { budget: budgetChoice.value } : {}),
       // Not on the form any more (filled by website brochure downloads): never wiped by an edit
       ...(formData.has('downloaded_item') ? { downloaded_item: formText(formData, 'downloaded_item') || null } : {}),
       updated_at: new Date().toISOString()

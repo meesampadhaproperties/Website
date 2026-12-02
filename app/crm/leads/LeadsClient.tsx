@@ -19,6 +19,7 @@ import { isAutoCapturedLead, matchSourceOption, sourceLabel } from '@/lib/lead-s
 import { isFollowUpActivity } from '@/lib/lead-status'
 import { ENQUIRY_TYPES, KEEP_CURRENT, matchProjectOption } from '@/lib/lead-fields'
 import { getEnquiryTypeOptions } from '../modules/enquiry-type-actions'
+import { getBudgetOptions } from '../modules/budget-actions'
 import { EnquiryBadge, EnquiryHistoryDialog } from '@/components/EnquiryHistory'
 import LeadProjectChips from '@/components/LeadProjectChips'
 import { FormProjectSelect } from '@/components/FormProjectSelect'
@@ -379,6 +380,8 @@ export default function LeadsClient({
   // Enquiry types come from Modules → Enquiry Types
   const [enquiryTypes, setEnquiryTypes] = useState<string[]>([...ENQUIRY_TYPES])
   useEffect(() => { getEnquiryTypeOptions().then((t) => { if (t.length) setEnquiryTypes(t) }).catch(() => {}) }, [])
+  const [budgets, setBudgets] = useState<string[]>([])
+  useEffect(() => { getBudgetOptions().then((t) => setBudgets(t)).catch(() => {}) }, [])
 
   // Load projects list on mount
   useEffect(() => {
@@ -1417,6 +1420,7 @@ export default function LeadsClient({
                     <td className="px-3 py-2">
                       <div className="flex flex-col items-start gap-1">
                         <SourceBadge source={lead.source_page} label={sourceLabel(lead.source_page, sources)} />
+                        {lead.budget && <span className="text-xs font-medium text-[#1e3a5f]">Budget: {lead.budget}</span>}
                         <LeadProjectChips lead={lead} autoCaptured={isAutoCapturedLead(lead.source_page, lead.form_id)} />
                         {lead.enquiry_type && (
                           <span className="text-xs text-[#5a6a82]">
@@ -1547,6 +1551,7 @@ export default function LeadsClient({
                     <span className="text-xs text-[#5a6a82] mb-0.5">Source</span>
                     <div className="flex flex-wrap gap-1">
                       <SourceBadge source={lead.source_page} label={sourceLabel(lead.source_page, sources)} />
+                      {lead.budget && <span className="text-[10px] font-medium text-[#1e3a5f]">Budget: {lead.budget}</span>}
                       <LeadProjectChips lead={lead} autoCaptured={isAutoCapturedLead(lead.source_page, lead.form_id)} />
                       {lead.enquiry_type && <span className="text-[10px] text-[#5a6a82]">{lead.enquiry_type}</span>}
                     </div>
@@ -2040,6 +2045,33 @@ export default function LeadsClient({
                       </div>
                     )
                   })()}
+                </div>
+                <div>
+                  <label htmlFor="budget" className="block text-sm font-medium text-[#0f1d33] mb-1">Budget</label>
+                  {(() => {
+                    const current = editingLead?.budget ? String(editingLead.budget) : ''
+                    const listed = budgets.find(t => t.toLowerCase() === current.toLowerCase())
+                    const legacy = current && !listed ? current : null
+                    return (
+                      <div className="relative">
+                        <select
+                          key={`budget-${editingLead?.id || 'new-lead'}-${budgets.length}`}
+                          name="budget"
+                          id="budget"
+                          defaultValue={listed || (legacy ? '__keep__' : '')}
+                          className="w-full min-h-[44px] appearance-none rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] pl-3 pr-9 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] cursor-pointer"
+                        >
+                          <option value="">Not set</option>
+                          {legacy && <option value="__keep__">{legacy} (not in list)</option>}
+                          {budgets.map(t => (
+                            <option key={t} value={t}>{t}</option>
+                          ))}
+                        </select>
+                        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#5a6a82]" />
+                      </div>
+                    )
+                  })()}
+                  {budgets.length === 0 && <p className="mt-1 text-xs text-[#8a99ad]">No budgets yet. Add them in Modules → Budget.</p>}
                 </div>
               </div>
 
