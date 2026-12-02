@@ -21,6 +21,7 @@ export const CONTACT_EMAIL = (process.env.NEXT_PUBLIC_CONTACT_EMAIL || '').trim(
 
 /** Date shown as "Last updated" on the Privacy Policy and Data Deletion pages. Change when their text changes. */
 export const PRIVACY_POLICY_UPDATED = '29 November 2026'
+export const TERMS_UPDATED = '2 December 2026'
 
 /** Meta Graph API version used for Lead Ads, OAuth and WhatsApp. Change it here only. */
 export const META_GRAPH_VERSION = 'v21.0'

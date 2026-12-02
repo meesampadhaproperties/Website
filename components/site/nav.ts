@@ -16,4 +16,5 @@ export const FOOTER_EXTRA_NAV = [
 // it is the Meta app's "User data deletion URL".
 export const LEGAL_NAV = [
   { href: '/privacy', label: 'Privacy & Policy' },
+  { href: '/terms', label: 'Terms & Conditions' },
 ]
