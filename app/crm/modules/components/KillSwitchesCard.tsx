@@ -52,24 +52,24 @@ export default function KillSwitchesCard() {
             const info = SWITCH_INFO[k]
             const smsOff = k === 'sms' && !SMS_ENABLED
             return (
-              <li key={k} className="flex items-start justify-between gap-3 p-4">
+              <li key={k} className={`flex items-start justify-between gap-3 p-4 ${smsOff ? 'opacity-60' : ''}`}>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-[#0f1d33]">{info.title}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${s.on ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>{s.on ? 'ON' : 'OFF'}</span>
-                    {smsOff && <span className="rounded-full bg-[#f3f5f8] px-2 py-0.5 text-[11px] font-semibold text-[#5a6a82]">SMS is disabled for now</span>}
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${smsOff ? 'bg-[#f3f5f8] text-[#5a6a82]' : s.on ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>{smsOff ? 'OFF' : s.on ? 'ON' : 'OFF'}</span>
+                    {smsOff && <span className="rounded-full bg-[#f3f5f8] px-2 py-0.5 text-[11px] font-semibold text-[#5a6a82]">Coming later</span>}
                   </div>
-                  <p className="mt-1 text-xs text-[#5a6a82]">{s.on ? info.whenOn : info.whenOff}</p>
-                  {!s.on && (s.changedBy || s.reason) && (
+                  <p className="mt-1 text-xs text-[#5a6a82]">{smsOff ? 'SMS is disabled for now (it needs DLT registration). This switch will work once SMS is enabled.' : s.on ? info.whenOn : info.whenOff}</p>
+                  {!smsOff && !s.on && (s.changedBy || s.reason) && (
                     <p className="mt-1 text-[11px] text-red-700">
                       Switched off{s.changedBy ? ` by ${s.changedBy}` : ''}{s.changedAt ? `, ${when(s.changedAt)}` : ''}{s.reason ? `. Reason: ${s.reason}` : ''}
                     </p>
                   )}
                 </div>
-                <button type="button" role="switch" aria-checked={s.on} aria-label={`${info.label} switch`}
+                <button type="button" role="switch" aria-checked={smsOff ? false : s.on} aria-label={`${info.label} switch`} disabled={smsOff}
                   onClick={() => { setReason(''); setConfirm({ key: k, on: !s.on }) }}
-                  className={`relative mt-0.5 inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full transition-colors ${s.on ? 'bg-emerald-500' : 'bg-red-500'}`}>
-                  <span className={`inline-block h-6 w-6 rounded-full bg-white shadow transition-transform ${s.on ? 'translate-x-7' : 'translate-x-1'}`} />
+                  className={`relative mt-0.5 inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors ${smsOff ? 'bg-[#c9d1dd] cursor-not-allowed' : s.on ? 'bg-emerald-500 cursor-pointer' : 'bg-red-500 cursor-pointer'}`}>
+                  <span className={`inline-block h-6 w-6 rounded-full bg-white shadow transition-transform ${smsOff ? 'translate-x-1' : s.on ? 'translate-x-7' : 'translate-x-1'}`} />
                 </button>
               </li>
             )
