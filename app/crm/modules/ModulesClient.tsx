@@ -29,6 +29,7 @@ import AccessControl from './components/AccessControl'
 import LeadStatusManager from './components/LeadStatusManager'
 import LeadSourceManager from './components/LeadSourceManager'
 import BudgetManager from './components/BudgetManager'
+import KillSwitchesCard from './components/KillSwitchesCard'
 import SmsTemplatesManager from './components/SmsTemplatesManager'
 import SmsTemplatesDisabled from './components/SmsTemplatesDisabled'
 import { SMS_ENABLED } from '@/lib/sms'
@@ -395,6 +396,11 @@ export default function ModulesClient({ initialRecipients, initialWaRecipients, 
         <p className="text-[#5a6a82] text-sm mt-1">
           Configure and manage CRM system modules, pipeline stages, and access controls.
         </p>
+      </div>
+
+      {/* Kill Switches */}
+      <div className="mb-6">
+        <KillSwitchesCard />
       </div>
 
       {/* Lead Pipeline & Statuses Module */}

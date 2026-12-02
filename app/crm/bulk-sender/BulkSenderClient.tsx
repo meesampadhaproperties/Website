@@ -7,6 +7,7 @@ import MessageComposer, { type MessageChannel } from '@/components/MessageCompos
 import { SmsWalletCard } from '@/components/SmsWalletCard'
 import { SmsWalletDisabled } from '@/components/SmsWalletDisabled'
 import { EmailQuotaCard } from '@/components/EmailQuota'
+import { useKillSwitchStatus } from '@/components/KillSwitchBanner'
 import { WhatsAppWalletCard } from '@/components/WhatsAppWalletCard'
 import { SMS_ENABLED, SMS_DISABLED_MESSAGE } from '@/lib/sms'
 import { isAutoCapturedLead, sourceLabel } from '@/lib/lead-source'
@@ -53,6 +54,7 @@ export default function BulkSenderClient({
   const [selected, setSelected] = useState<Map<string, BulkLead>>(new Map())
   const [selectingAll, setSelectingAll] = useState(false)
   const [composer, setComposer] = useState<{ leads: BulkLead[]; channel: MessageChannel } | null>(null)
+  const emailOff = useKillSwitchStatus().some((o) => o.key === 'email')
   const [walletKey, setWalletKey] = useState(0)
   const firstLoad = useRef(true)
   const [reloadKey, setReloadKey] = useState(0)
@@ -147,7 +149,7 @@ export default function BulkSenderClient({
         className={labelled ? `${sendBtn} border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100` : `${iconBtn} border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-[#25D366] hover:text-white`}>
         <WhatsAppGlyph className="h-4 w-4" />{labelled && 'WhatsApp'}
       </button>
-      <button type="button" onClick={() => open([l], 'email')} disabled={!isValidEmail(l.email)} title={l.email ? `Send email to ${l.email}` : 'No email address'} aria-label="Send email"
+      <button type="button" onClick={() => open([l], 'email')} disabled={!isValidEmail(l.email) || emailOff} title={emailOff ? 'Email is switched off (Modules → Kill Switches)' : l.email ? `Send email to ${l.email}` : 'No email address'} aria-label="Send email"
         className={labelled ? `${sendBtn} border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100` : `${iconBtn} border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white`}>
         <Mail className="h-4 w-4" />{labelled && 'Email'}
       </button>
@@ -224,7 +226,7 @@ export default function BulkSenderClient({
           <div className={`grid gap-2 sm:flex ${canDelete ? 'grid-cols-2' : 'grid-cols-3'}`}>
             <button type="button" disabled={SMS_ENABLED && !selected.size} onClick={() => open(selectedList, 'sms')} title={SMS_ENABLED ? undefined : SMS_DISABLED_MESSAGE} aria-disabled={!SMS_ENABLED || undefined} className={`${sendBtn} justify-center ${SMS_ENABLED ? 'bg-sky-600 text-white hover:bg-sky-700' : 'border border-[#e8ecf2] bg-[#f3f5f8] text-[#8a99ad]'}`}><Smartphone className="h-4 w-4" /> SMS</button>
             <button type="button" disabled={!selected.size} onClick={() => open(selectedList, 'whatsapp')} className={`${sendBtn} justify-center bg-[#1ea952] text-white hover:bg-[#178a43]`}><WhatsAppGlyph className="h-4 w-4" /> WhatsApp</button>
-            <button type="button" disabled={!selected.size} onClick={() => open(selectedList, 'email')} className={`${sendBtn} justify-center bg-indigo-600 text-white hover:bg-indigo-700`}><Mail className="h-4 w-4" /> Email</button>
+            <button type="button" disabled={!selected.size || emailOff} title={emailOff ? 'Email is switched off (Modules → Kill Switches)' : undefined} onClick={() => open(selectedList, 'email')} className={`${sendBtn} justify-center bg-indigo-600 text-white hover:bg-indigo-700`}><Mail className="h-4 w-4" /> Email</button>
             {canDelete && (
               <button type="button" disabled={!selected.size} onClick={() => setDeleteTargets(selectedList)} className={`${sendBtn} justify-center border border-red-200 bg-white text-red-700 hover:bg-red-50`}><Trash2 className="h-4 w-4" /> Delete</button>
             )}

@@ -3,6 +3,7 @@ import { checkCronAuth } from '@/lib/cron-auth';
 import { createServiceClient } from '@/lib/supabase/server';
 import { fetchHistoricalLeads, fetchFormQuestions } from '@/lib/meta';
 import { ingestMetaLead } from '@/lib/meta-ingest';
+import { isSwitchOn } from '@/lib/kill-switch-server';
 
 /**
  * Automated Lead Reconciliation Cron Job (Fail-Safe for Webhooks)
@@ -16,6 +17,11 @@ export async function GET(request: Request) {
     if (!cronAuth.ok) return NextResponse.json({ error: cronAuth.error }, { status: cronAuth.status });
 
     const supabaseAdmin = createServiceClient();
+
+    // Kill Switch (Modules): CRM off means no leads are collected. Switch it on and run this job to catch up.
+    if (!(await isSwitchOn('crm', supabaseAdmin))) {
+      return NextResponse.json({ status: 'paused', message: 'CRM kill switch is off: no leads were collected.' });
+    }
 
     // 1. Fetch all connected Meta integrations across all projects
     const { data: integrations, error: intErr } = await supabaseAdmin

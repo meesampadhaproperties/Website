@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { loadKillSwitches } from '@/lib/kill-switch-server'
 import { checkCronAuth } from '@/lib/cron-auth'
 import { createServiceClient } from '@/lib/supabase/server'
 import { masterTimesFor, normalizeReportTimes } from '@/lib/reports/slots'
@@ -52,7 +53,9 @@ export async function GET(request: Request) {
   const built = new Map<string, { report: LeadReportData; file?: ReportFile; master?: ReportFile }>()
   const results: { channel: string; to: string; status: string; error?: string }[] = []
 
+  const sw = await loadKillSwitches(db) // Kill Switch (Modules): switched-off channels are skipped, not claimed, so nothing is half-sent
   for (const job of jobs) {
+    if (!sw[job.channel].on) { results.push({ channel: job.channel, to: mask(job.to), status: 'skipped_switched_off' }); continue }
     // Claim this (channel, recipient, slot). If the row already exists, it was sent (or is being sent).
     const { data: claimed, error: claimErr } = await db.from('report_dispatch_log')
       .insert({ channel: job.channel, recipient_id: job.id, slot_key: slotKey, status: 'pending' })

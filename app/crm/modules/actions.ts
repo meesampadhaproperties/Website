@@ -1,6 +1,8 @@
 'use server'
 
 import { COMPANY_NAME } from '@/lib/site-config'
+import { isSwitchOn } from '@/lib/kill-switch-server'
+import { switchedOffMessage } from '@/lib/kill-switch'
 
 import { revalidatePath } from 'next/cache'
 import { createClient, createServiceClient, isSupabaseConfigured } from '@/lib/supabase/server'
@@ -244,6 +246,7 @@ export async function sendEmailOtp(email: string): Promise<{ success: boolean, e
     if (!apiKey || !fromEmail || fromEmail.endsWith('@yourdomain.com')) {
       return { success: false, error: 'Email sending is not configured (RESEND_API_KEY / RESEND_FROM_EMAIL).' }
     }
+    if (!(await isSwitchOn('email'))) return { success: false, error: switchedOffMessage('email') }
     const otp = await issueVerificationCode(createServiceClient(), 'email', target)
     const companyName = COMPANY_NAME
     const { error } = await new Resend(apiKey).emails.send({

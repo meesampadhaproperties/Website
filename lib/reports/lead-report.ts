@@ -1,6 +1,8 @@
 import { COMPANY_NAME, META_GRAPH_BASE_URL, getConfiguredSiteUrl } from '@/lib/site-config'
 import { Resend } from 'resend'
 import { getDayBoundsIst, getIstCurrentDateString } from '@/lib/timezone'
+import { isSwitchOn } from '@/lib/kill-switch-server'
+import { switchedOffMessage } from '@/lib/kill-switch'
 
 /**
  * Scheduled lead reports (email + WhatsApp). Server-only module: never import from client code.
@@ -105,6 +107,7 @@ export function reportFileNames(r: Pick<LeadReportData, 'windowEndIso'>): { repo
 }
 
 export async function sendReportEmail(to: string, r: LeadReportData, isTest = false, files: ReportFile[] = []): Promise<void> {
+  if (!(await isSwitchOn('email'))) throw new Error(switchedOffMessage('email'))
   const apiKey = process.env.RESEND_API_KEY
   const from = process.env.RESEND_FROM_EMAIL
   if (!apiKey) throw new Error('RESEND_API_KEY is not configured.')
@@ -161,6 +164,7 @@ export function reportTemplateValues(r: LeadReportData, link: string, now = new 
 }
 
 export async function sendReportWhatsApp(phone: string, r: LeadReportData, withMaster = false): Promise<void> {
+  if (!(await isSwitchOn('whatsapp'))) throw new Error(switchedOffMessage('whatsapp'))
   const token = process.env.WHATSAPP_ACCESS_TOKEN
   const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID
   const template = withMaster
@@ -194,6 +198,7 @@ export async function sendReportWhatsApp(phone: string, r: LeadReportData, withM
 
 /** WhatsApp verification code via an AUTHENTICATION template (copy-code button). */
 export async function sendWhatsAppOtp(phone: string, code: string): Promise<void> {
+  if (!(await isSwitchOn('whatsapp'))) throw new Error(switchedOffMessage('whatsapp'))
   const token = process.env.WHATSAPP_ACCESS_TOKEN
   const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID
   const template = process.env.WHATSAPP_OTP_TEMPLATE || 'crm_verification_code'

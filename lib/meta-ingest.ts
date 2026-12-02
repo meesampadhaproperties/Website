@@ -1,3 +1,4 @@
+import { isSwitchOn } from '@/lib/kill-switch-server'
 import { queueWelcomeEmail } from '@/lib/welcome-email-send'
 import { queueWelcomeWhatsApp } from '@/lib/welcome-whatsapp-send'
 import { buildLabeledAnswers, formatMetaCustomFields, type MetaFormQuestion, type ParsedMetaLead } from '@/lib/meta'
@@ -48,6 +49,8 @@ export function buildSubmissionMetadata(lead: ParsedMetaLead, formId: string, qu
 }
 
 export async function ingestMetaLead(db: any, p: IngestParams): Promise<{ outcome: IngestOutcome; leadId?: string; error?: string }> {
+  // Kill Switch (Modules): CRM off means no new leads. They are skipped, not marked as handled, so a catch-up after switching on picks them up.
+  if (!(await isSwitchOn('crm', db))) return { outcome: 'skipped' }
   const { lead, formId, questions } = p
   const message = formatMetaCustomFields(lead.rawFieldData || {}, questions) || (lead.city ? `City: ${lead.city}` : 'Meta Lead Form Submission')
   const submittedAt = lead.createdTime ? new Date(lead.createdTime).toISOString() : new Date().toISOString()

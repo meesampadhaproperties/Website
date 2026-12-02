@@ -1,5 +1,7 @@
 import { Resend } from 'resend'
 import { COMPANY_NAME, CONTACT_EMAIL } from './site-config'
+import { isSwitchOn } from './kill-switch-server'
+import { switchedOffMessage } from './kill-switch'
 
 /** Custom emails to leads (REQ-103) through Resend. Server-only. */
 
@@ -22,6 +24,7 @@ export interface OutgoingEmail {
  */
 export async function sendEmails(emails: OutgoingEmail[]): Promise<{ ok: boolean; error?: string; id?: string }[]> {
   if (!emailConfigured()) return emails.map(() => ({ ok: false, error: 'Email is not set up (RESEND_API_KEY / RESEND_FROM_EMAIL).' }))
+  if (!(await isSwitchOn('email'))) return emails.map(() => ({ ok: false, error: switchedOffMessage('email') }))
   const resend = new Resend(process.env.RESEND_API_KEY)
   const from = `${COMPANY_NAME} <${process.env.RESEND_FROM_EMAIL}>`
   const results: { ok: boolean; error?: string; id?: string }[] = []
@@ -44,6 +47,7 @@ export async function sendEmails(emails: OutgoingEmail[]): Promise<{ ok: boolean
 /** One email with a reply-to (used for Careers applications). Returns an error text, or null when sent. */
 export async function sendOneEmail(m: { to: string; subject: string; html: string; text: string; replyTo?: string }): Promise<string | null> {
   if (!emailConfigured()) return 'Email is not set up (RESEND_API_KEY / RESEND_FROM_EMAIL).'
+  if (!(await isSwitchOn('email'))) return switchedOffMessage('email')
   try {
     const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send({
       from: `${COMPANY_NAME} <${process.env.RESEND_FROM_EMAIL}>`,
