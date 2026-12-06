@@ -79,8 +79,9 @@ export const SITE_CONTACT = {
   },
   phone: '+91 8977036622',
   phoneHref: 'tel:+918977036622',
-  // TODO: replace with the WhatsApp CHATBOT number (digits only, with country code). Placeholder = office phone.
-  whatsappNumber: '918977036622',
+  // The WhatsApp chatbot number (WhatsApp only, not the office phone). Digits with country code for links, plus a readable form.
+  whatsappNumber: '918019900532',
+  whatsappDisplay: '+91 80199 00532',
   emails: ['info@meesampadha.com', 'meesampadha.properties@gmail.com'],
 } as const
 
