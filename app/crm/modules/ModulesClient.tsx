@@ -29,6 +29,7 @@ import AccessControl from './components/AccessControl'
 import LeadStatusManager from './components/LeadStatusManager'
 import LeadSourceManager from './components/LeadSourceManager'
 import BudgetManager from './components/BudgetManager'
+import KillSwitchesCard from './components/KillSwitchesCard'
 import SmsTemplatesManager from './components/SmsTemplatesManager'
 import SmsTemplatesDisabled from './components/SmsTemplatesDisabled'
 import { SMS_ENABLED } from '@/lib/sms'
@@ -531,6 +532,11 @@ export default function ModulesClient({ initialRecipients, initialWaRecipients, 
             onDeleteWa={handleDeleteWa}
           />
         </div>
+      </div>
+
+      {/* Kill Switches (last) */}
+      <div className="mt-6">
+        <KillSwitchesCard />
       </div>
     </div>
   )

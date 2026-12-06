@@ -4,6 +4,7 @@ import { fetchLeadData, fetchFormQuestions } from '@/lib/meta';
 import { ingestMetaLead } from '@/lib/meta-ingest';
 import { isValidMetaSignature } from '@/lib/meta-signature';
 import { handleWhatsAppWebhook } from '@/lib/whatsapp-bot';
+import { isSwitchOn } from '@/lib/kill-switch-server';
 
 // The WhatsApp bot replies after the response is sent, and it may send several messages
 export const maxDuration = 60;
@@ -78,6 +79,12 @@ export async function POST(request: Request) {
 
           if (!leadgenId) continue;
 
+          // Kill Switch (Modules): CRM off. Answer Meta, save nothing. The catch-up job collects it after switching on.
+          if (!(await isSwitchOn('crm', supabaseAdmin))) {
+            console.log(`[Meta Webhook] Lead ${leadgenId}: paused (CRM kill switch is off)`);
+            continue;
+          }
+
           console.log(`[Meta Webhook] New lead event received: Lead ID ${leadgenId}, Form ID ${formId}, Page ID ${pageId}`);
 
           // 1. Look up project by page_id
@@ -113,7 +120,7 @@ export async function POST(request: Request) {
             note: 'real-time webhook',
           });
           if (result.outcome === 'skipped') {
-            console.log(`[Meta Webhook] Lead ${leadgenId}: skipped (form is switched off in the CRM)`);
+            console.log(`[Meta Webhook] Lead ${leadgenId}: skipped (form or CRM is switched off)`);
             continue;
           }
           if (result.outcome === 'failed') {

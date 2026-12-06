@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { createServiceClient } from '@/lib/supabase/server'
 import { checkActionAccess } from '@/lib/auth/permissions'
 import { emailConfigured, sendEmails } from '@/lib/email'
+import { isSwitchOn, loadKillSwitches } from '@/lib/kill-switch-server'
+import { switchedOffMessage } from '@/lib/kill-switch'
 import { OUTREACH_MAX_LEADS, isValidEmail, personalize, textToEmailHtml } from '@/lib/outreach'
 import { phoneMatchKey } from '@/lib/lead-phone'
 import { splitByWindow, windowStart } from '@/lib/whatsapp-window'
@@ -42,11 +44,12 @@ export interface SendSummary {
 }
 
 /** What's set up on this deployment, for the composer. */
-export async function getMessagingSetup(): Promise<{ email: boolean; smsKey: boolean; waBot: boolean; waCost: number; smsTemplates: { id: string; name: string; body: string }[]; error?: string }> {
+export async function getMessagingSetup(): Promise<{ email: boolean; smsKey: boolean; waBot: boolean; waCost: number; smsTemplates: { id: string; name: string; body: string }[]; switchedOff: { email: boolean; sms: boolean; whatsapp: boolean }; error?: string }> {
   const auth = await messagingAccess('view')
-  if (!auth.authorized) return { email: false, smsKey: false, waBot: false, waCost: 1, smsTemplates: [], error: auth.error }
+  if (!auth.authorized) return { email: false, smsKey: false, waBot: false, waCost: 1, smsTemplates: [], switchedOff: { email: false, sms: false, whatsapp: false }, error: auth.error }
+  const sw = await loadKillSwitches()
   const { data } = await createServiceClient().from('sms_templates').select('id, name, body').eq('is_active', true).order('name', { ascending: true })
-  return { email: emailConfigured(), smsKey: !!process.env.MSG91_AUTH_KEY, waBot: whatsappCredentialsConfigured(), waCost: (() => { const n = Number(process.env.WHATSAPP_COST_PER_MESSAGE); return Number.isFinite(n) && n > 0 ? n : 1 })(), smsTemplates: data || [] }
+  return { email: emailConfigured(), smsKey: !!process.env.MSG91_AUTH_KEY, waBot: whatsappCredentialsConfigured(), waCost: (() => { const n = Number(process.env.WHATSAPP_COST_PER_MESSAGE); return Number.isFinite(n) && n > 0 ? n : 1 })(), smsTemplates: data || [], switchedOff: { email: !sw.email.on, sms: !sw.sms.on, whatsapp: !sw.whatsapp.on } }
 }
 
 export interface EmailQuota {
@@ -90,6 +93,7 @@ export async function sendEmailToLeads(leadIds: string[], subject: string, body:
   const text = String(body || '').trim()
   if (!subj || subj.length > 200) return { error: 'Please write a subject (up to 200 characters).' }
   if (!text || text.length > 10_000) return { error: 'Please write a message (up to 10,000 characters).' }
+  if (!(await isSwitchOn('email'))) return { error: switchedOffMessage('email') }
   if (!emailConfigured()) return { error: 'Email is not set up yet (RESEND_API_KEY and RESEND_FROM_EMAIL in Vercel).' }
 
   const db = createServiceClient()
@@ -127,6 +131,7 @@ export async function sendSmsToLeads(leadIds: string[], templateId: string, valu
   const auth = await messagingAccess('edit')
   if (!auth.authorized) return { error: auth.error }
   if (!SMS_ENABLED) return { error: SMS_DISABLED_MESSAGE }
+  if (!(await isSwitchOn('sms'))) return { error: switchedOffMessage('sms') }
   const ids = cleanIds(leadIds)
   if (!ids) return { error: `Choose between 1 and ${OUTREACH_MAX_LEADS} leads.` }
   if (!UUID_RE.test(String(templateId || ''))) return { error: 'Choose an SMS template.' }
@@ -256,6 +261,7 @@ export async function getWhatsAppBotWindow(leadIds: string[]): Promise<{ configu
 export async function sendWhatsAppViaBot(leadIds: string[], body: string): Promise<BotSendSummary | { error: string }> {
   const auth = await messagingAccess('edit')
   if (!auth.authorized) return { error: auth.error }
+  if (!(await isSwitchOn('whatsapp'))) return { error: switchedOffMessage('whatsapp') }
   const ids = cleanIds(leadIds)
   if (!ids) return { error: `Choose between 1 and ${OUTREACH_MAX_LEADS} leads.` }
   const text = String(body || '').trim()

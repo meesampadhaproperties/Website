@@ -1,5 +1,6 @@
 'use client'
 
+import { KillSwitchBanner } from '@/components/KillSwitchBanner'
 import { COMPANY_NAME } from '@/lib/site-config'
 import { Toaster } from 'sonner'
 
@@ -180,6 +181,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <main className="flex-1 min-w-0 overflow-x-clip md:overflow-x-hidden md:overflow-y-auto p-3.5 sm:p-5 md:p-8 pt-20 md:pt-8 w-full flex flex-col md:min-h-0 relative">
         {/* shrink-0 (no min-h-0): the wrapper grows with the page; a viewport-locked wrapper let pages overflow it, which mobile browsers left unpainted (cut-off bottom) */}
         <div className="mx-auto max-w-7xl w-full flex-1 shrink-0 flex flex-col">
+          <KillSwitchBanner />
           {isNavigating ? (
             <div className="flex h-[60vh] w-full flex-col items-center justify-center gap-3">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white border border-[#e8ecf2] shadow-sm">

@@ -19,12 +19,14 @@ import {
   MessageCircle,
   Copy,
   Check,
+  CheckCheck,
+  Loader2,
   ExternalLink,
   Sparkles,
   Smartphone
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { getInboxLeadsWithActivity, getInboxLeadActivities, type InboxDateRange } from './actions'
+import { getInboxLeadsWithActivity, getInboxLeadActivities, getInboxUnreadIds, type InboxDateRange } from './actions'
 import { updateLeadStatus } from '../leads/actions'
 import { formatMetaAnswerValue } from '@/lib/meta'
 import { SMS_ENABLED, SMS_DISABLED_MESSAGE } from '@/lib/sms'
@@ -996,6 +998,40 @@ export default function InboxDashboardClient({
     }
   };
 
+  // Mark every unread inquiry as read (all pages and filters, not just what is on screen)
+  const [markingAll, setMarkingAll] = useState(false);
+  const markAllRead = async () => {
+    setMarkingAll(true);
+    try {
+      const serverIds = await getInboxUnreadIds();
+      const pageIds = processedLeads.filter(l => l.status === 'new' || !l.status).map(l => l.id);
+      const nextSet = new Set(viewedLeadIds);
+      [...serverIds, ...pageIds].forEach(id => nextSet.add(id));
+      setViewedLeadIds(nextSet);
+      try { localStorage.setItem('crm_viewed_inbox_lead_ids', JSON.stringify(Array.from(nextSet))); } catch { /* ignore */ }
+      refreshSidebarBadge();
+      toast.success('All inquiries marked as read');
+    } catch {
+      toast.error('Could not mark all as read. Please try again.');
+    } finally {
+      setMarkingAll(false);
+    }
+  };
+
+  // Tick at the left of each row: marks that one inquiry as read
+  const readTick = (leadId: string, unread: boolean) => (
+    <button
+      type="button"
+      onClick={(e) => { e.stopPropagation(); if (unread) markLeadViewed(leadId); }}
+      disabled={!unread}
+      title={unread ? 'Mark as read' : 'Read'}
+      aria-label={unread ? 'Mark as read' : 'Read'}
+      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors ${unread ? 'border-[#d0d7e2] text-[#8a99ad] hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-600 cursor-pointer' : 'border-emerald-200 bg-emerald-50 text-emerald-600 cursor-default'}`}
+    >
+      <Check className="h-4 w-4" />
+    </button>
+  );
+
   // Open lead form details & immediately reduce notification count
   const handleOpenLead = (lead: any) => {
     setFormDetailsLead(lead);
@@ -1163,6 +1199,7 @@ export default function InboxDashboardClient({
             </p>
           </div>
 
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             onClick={exportToCSV}
             className="inline-flex items-center justify-center gap-2 bg-[#0f1d33] hover:bg-[#1e3a5f] text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-xs transition-all active:scale-[0.98] shrink-0"
@@ -1170,6 +1207,7 @@ export default function InboxDashboardClient({
             <Download className="h-4 w-4" />
             Export Data
           </button>
+          </div>
         </div>
       </div>
 
@@ -1307,6 +1345,18 @@ export default function InboxDashboardClient({
           </div>
         </div>
 
+        <div className="mb-2 flex justify-start">
+          <button
+            type="button"
+            onClick={markAllRead}
+            disabled={markingAll}
+            className="inline-flex min-h-[40px] items-center justify-center gap-2 border border-[#d0d7e2] bg-white hover:bg-[#f3f5f8] text-[#0f1d33] text-xs sm:text-sm font-semibold px-4 rounded-xl transition-all active:scale-[0.98] disabled:opacity-60 cursor-pointer"
+          >
+            {markingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCheck className="h-4 w-4" />}
+            Mark all as read
+          </button>
+        </div>
+
         <div className="bg-white rounded-xl border border-[#e8ecf2] shadow-xs flex flex-col md:overflow-hidden h-auto md:h-full">
           {/* Desktop Table View: fixed layout that fits the screen (no sideways scrolling).
               Tablets and phones get the card view below. */}
@@ -1314,7 +1364,7 @@ export default function InboxDashboardClient({
             <table className="w-full table-fixed text-left text-xs text-[#5a6a82] relative">
               <thead className="bg-[#f3f5f8] text-xs uppercase font-semibold text-[#1e3a5f] sticky top-0 z-10 border-b border-[#e8ecf2]">
                 <tr>
-                  <th className="px-3 py-3 w-12">#</th>
+                  <th className="px-3 py-3 w-24">#</th>
                   <th className="px-3 py-3 w-[25%]">Lead</th>
                   <th className="px-3 py-3 w-[22%]">Project / Source</th>
                   <th className="hidden xl:table-cell px-3 py-3">Message</th>
@@ -1331,7 +1381,10 @@ export default function InboxDashboardClient({
                     return (
                     <tr key={lead.id} className="align-top hover:bg-[#f8fafc] transition-colors">
                       <td className="px-3 py-3 font-semibold text-[#5a6a82]">
-                        {(currentPage - 1) * pageSize + processedLeads.indexOf(lead) + 1}
+                        <div className="flex items-center gap-2">
+                          {readTick(lead.id, isUnread)}
+                          <span>{(currentPage - 1) * pageSize + processedLeads.indexOf(lead) + 1}</span>
+                        </div>
                       </td>
 
                       {/* Lead */}
@@ -1502,6 +1555,7 @@ export default function InboxDashboardClient({
                   <div className="flex justify-between items-start gap-2">
                     <div>
                       <div className="flex items-center gap-2">
+                        {readTick(lead.id, isMobileUnread)}
                         <span className="text-xs font-bold text-[#5a6a82] bg-[#f1f4f8] px-2 py-0.5 rounded">
                           #{(currentPage - 1) * pageSize + processedLeads.indexOf(lead) + 1}
                         </span>
