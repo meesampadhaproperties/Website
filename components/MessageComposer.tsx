@@ -32,7 +32,7 @@ export default function MessageComposer({
   onClose: () => void
 }) {
   const [channel, setChannel] = useState<MessageChannel>(initialChannel)
-  const [setup, setSetup] = useState<{ email: boolean; smsKey: boolean; waBot: boolean; waCost: number; smsTemplates: { id: string; name: string; body: string }[] } | null>(null)
+  const [setup, setSetup] = useState<{ email: boolean; smsKey: boolean; waBot: boolean; waCost: number; smsTemplates: { id: string; name: string; body: string }[]; switchedOff: { email: boolean; sms: boolean; whatsapp: boolean } } | null>(null)
   const [subject, setSubject] = useState('')
   const [emailBody, setEmailBody] = useState('')
   const [smsMode, setSmsMode] = useState<'template' | 'phone'>('template')
@@ -52,7 +52,7 @@ export default function MessageComposer({
       setSetup(res)
       if (!res.smsKey || res.smsTemplates.length === 0) setSmsMode('phone')
       if (res.smsTemplates.length === 1) pickTemplate(res.smsTemplates[0])
-    }).catch(() => setSetup({ email: false, smsKey: false, waBot: false, waCost: 1, smsTemplates: [] }))
+    }).catch(() => setSetup({ email: false, smsKey: false, waBot: false, waCost: 1, smsTemplates: [], switchedOff: { email: false, sms: false, whatsapp: false } }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -176,6 +176,8 @@ export default function MessageComposer({
               <p className="text-sm font-semibold text-[#0f1d33]">{SMS_DISABLED_MESSAGE}</p>
               <p className="text-xs text-[#5a6a82]">Use Email or WhatsApp for now.</p>
             </div>
+          ) : channel === 'email' && setup.switchedOff.email ? (
+            <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-800" role="status">Email is switched off by your admin (Modules → Kill Switches). Nothing can be sent until it is switched on again.</p>
           ) : channel === 'email' ? (
             <>
               {!setup.email && <p className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">Email isn&apos;t set up yet: add <code>RESEND_API_KEY</code> and <code>RESEND_FROM_EMAIL</code> in Vercel.</p>}
@@ -213,7 +215,9 @@ export default function MessageComposer({
               )}
 
               {channel === 'sms' && smsMode === 'template' ? (
-                !setup.smsKey ? (
+                setup.switchedOff.sms ? (
+                  <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-800" role="status">SMS is switched off by your admin (Modules → Kill Switches). Nothing can be sent until it is switched on again.</p>
+                ) : !setup.smsKey ? (
                   <p className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">Automatic SMS isn&apos;t set up yet (MSG91 key). Use &quot;Custom text&quot; meanwhile.</p>
                 ) : setup.smsTemplates.length === 0 ? (
                   <p className="rounded-lg border border-dashed border-[#d0d7e2] p-2.5 text-xs text-[#5a6a82]">No approved templates yet. The Super Admin adds them in Modules → SMS Templates.</p>
@@ -261,7 +265,9 @@ export default function MessageComposer({
               )}
 
               {channel === 'whatsapp' && waMode === 'bot' && (
-                !setup.waBot ? (
+                setup.switchedOff.whatsapp ? (
+                  <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-800" role="status">WhatsApp is switched off by your admin (Modules → Kill Switches). Nothing can be sent until it is switched on again.</p>
+                ) : !setup.waBot ? (
                   <p className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">The WhatsApp bot isn&apos;t set up yet (WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID in Vercel).</p>
                 ) : (
                   <>

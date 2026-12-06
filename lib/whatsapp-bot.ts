@@ -1,4 +1,6 @@
 import { createServiceClient } from '@/lib/supabase/server'
+import { isSwitchOn } from '@/lib/kill-switch-server'
+import { switchedOffMessage } from '@/lib/kill-switch'
 import { COMPANY_NAME, META_GRAPH_BASE_URL, SITE_CONTACT, getConfiguredSiteUrl } from '@/lib/site-config'
 import { findLeadsByPhone } from '@/lib/lead-phone'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
@@ -52,6 +54,8 @@ async function sendRaw(to: string, payload: Record<string, unknown>): Promise<{ 
 }
 
 async function sendRawInner(to: string, payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+  // Kill Switch (Modules): every outgoing WhatsApp message goes through here
+  if (!(await isSwitchOn('whatsapp'))) return { ok: false, error: switchedOffMessage('whatsapp') }
   try {
     const res = await fetch(`${META_GRAPH_BASE_URL}/${encodeURIComponent(process.env.WHATSAPP_PHONE_NUMBER_ID as string)}/messages`, {
       method: 'POST',
@@ -226,6 +230,8 @@ async function recordInCrm(db: any, m: WaIncoming, said: string, replies: string
   }
 
   if (!leadId) {
+    // Kill Switch (Modules): CRM off means no new leads from outside
+    if (!(await isSwitchOn('crm', db))) return
     const { data, error } = await db.from('leads').insert({
       name: m.name || `WhatsApp ${phone.slice(-4)}`,
       phone, email: null, source_page: 'whatsapp', status: 'new',
@@ -278,6 +284,12 @@ async function handleMessage(m: WaIncoming) {
   if (seen && seen.length > 0) return
   if (m.timestamp && Date.now() / 1000 - m.timestamp > MAX_MESSAGE_AGE_SECONDS) return
 
+  // Kill Switch (Modules): CRM off means no new leads. A new number gets no reply either (nothing would be saved, so a repeat delivery would be answered twice).
+  if (!(await isSwitchOn('crm', db))) {
+    const [known] = await findLeadsByPhone(db, canonicalPhoneNumber(m.from), 'id', 1)
+    if (!known) return
+  }
+
   const action = routeAction(m)
   // Exactly what the customer typed, or the button they tapped
   const said = m.text ? clip(m.text, 1000) : m.actionTitle || `[${m.type || 'message'}]`
@@ -285,8 +297,9 @@ async function handleMessage(m: WaIncoming) {
 
   outboxes.set(m.from, [])
   let replies: string[] = []
+  const botOn = await isSwitchOn('whatsapp', db) // Kill Switch: still record the incoming message, but do not reply
   try {
-    switch (action.kind) {
+    if (botOn) switch (action.kind) {
       case 'explore':
         await replyProjectList(m.from, action.page)
         break
