@@ -234,6 +234,27 @@ export async function getInboxUnreadCount(viewedIds: string[] = []) {
   }
 }
 
+/** IDs of every unread inquiry in the Inbox scope (for "Mark all as read"). Same rules as the badge count. */
+export async function getInboxUnreadIds(): Promise<string[]> {
+  try {
+    const auth = await checkActionAccess('inbox', 'view')
+    if (!auth.authorized) return []
+    const supabase = createServiceClient()
+    const extraWhatsAppIds = await getExtraWhatsAppLeadIds(supabase, 'all')
+    const { data, error } = await applyInboxSourceFilter(supabase
+      .from('leads')
+      .select('id'), 'all', extraWhatsAppIds)
+      .or('status.eq.new,status.is.null')
+      .order('created_at', { ascending: false })
+      .limit(2000)
+    if (error || !data) return []
+    return data.map((l: any) => String(l.id))
+  } catch (err) {
+    console.error('Failed to get unread inbox ids:', err)
+    return []
+  }
+}
+
 // Aliases for backwards compatibility
 export const getWhatsappLeadsWithActivity = getInboxLeadsWithActivity
 export const getWhatsappAnalytics = getInboxAnalytics
