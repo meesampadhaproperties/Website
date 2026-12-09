@@ -29,6 +29,7 @@ import AccessControl from './components/AccessControl'
 import LeadStatusManager from './components/LeadStatusManager'
 import LeadSourceManager from './components/LeadSourceManager'
 import BudgetManager from './components/BudgetManager'
+import WebsiteMenuManager from './components/WebsiteMenuManager'
 import KillSwitchesCard from './components/KillSwitchesCard'
 import SmsTemplatesManager from './components/SmsTemplatesManager'
 import SmsTemplatesDisabled from './components/SmsTemplatesDisabled'
@@ -411,6 +412,11 @@ export default function ModulesClient({ initialRecipients, initialWaRecipients, 
       {/* Budget Module */}
       <div className="mb-6">
         <BudgetManager />
+      </div>
+
+      {/* Website header "Services" dropdown */}
+      <div className="mb-6">
+        <WebsiteMenuManager />
       </div>
 
       {/* Enquiry Types Module */}

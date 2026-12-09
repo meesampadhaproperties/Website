@@ -7,6 +7,9 @@ export const SITE_NAV = [
   { href: '/knowledge-base', label: 'Knowledge base' },
 ]
 
+/** The header's Services dropdown sits right after this item. Its options are managed in CRM → Modules & Access → Menu in Website. */
+export const SERVICES_AFTER_HREF = '/projects'
+
 // Extra footer-only quick link (not in the header menu).
 export const FOOTER_EXTRA_NAV = [
   { href: '/careers', label: 'Careers' },
