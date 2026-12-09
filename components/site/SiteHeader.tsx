@@ -1,13 +1,15 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Menu, X } from 'lucide-react'
-import { SITE_NAV } from './nav'
+import { SERVICES_AFTER_HREF, SITE_NAV } from './nav'
 import { SiteLogo } from './SiteLogo'
+import { MobileServicesMenu, ServicesMenu } from './ServicesMenu'
+import type { WebsiteMenuLink } from '@/lib/website-menu'
 
-export function SiteHeader() {
+export function SiteHeader({ serviceLinks = [] }: { serviceLinks?: WebsiteMenuLink[] }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
 
@@ -26,8 +28,8 @@ export function SiteHeader() {
           {SITE_NAV.map((item) => {
             const active = isActive(item.href)
             return (
+              <Fragment key={item.href}>
               <Link
-                key={item.href}
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 className={`relative min-h-11 inline-flex items-center rounded-lg px-4 text-sm font-medium tracking-wide transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-site-gold ${
@@ -37,6 +39,8 @@ export function SiteHeader() {
                 {item.label}
                 {active && <span className="absolute inset-x-4 -bottom-px h-0.5 rounded-full bg-site-gold" aria-hidden />}
               </Link>
+              {item.href === SERVICES_AFTER_HREF && <ServicesMenu links={serviceLinks} />}
+              </Fragment>
             )
           })}
         </nav>
@@ -56,8 +60,8 @@ export function SiteHeader() {
       {open && (
         <nav id="mobile-nav" className="border-t border-site-gold/20 bg-site-ink px-4 py-2 sm:hidden" aria-label="Mobile">
           {SITE_NAV.map((item) => (
+            <Fragment key={item.href}>
             <Link
-              key={item.href}
               href={item.href}
               aria-current={isActive(item.href) ? 'page' : undefined}
               className={`flex min-h-12 items-center rounded-lg px-3 text-base font-medium ${
@@ -66,6 +70,8 @@ export function SiteHeader() {
             >
               {item.label}
             </Link>
+            {item.href === SERVICES_AFTER_HREF && <MobileServicesMenu links={serviceLinks} />}
+            </Fragment>
           ))}
         </nav>
       )}
