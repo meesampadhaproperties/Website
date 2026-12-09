@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import { Check, ListChecks, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
+import TablePagination from '@/components/TablePagination'
+import { usePaged } from '@/components/usePaged'
 import { addEnquiryType, deleteEnquiryType, getEnquiryTypesAdmin, renameEnquiryType, type EnquiryType } from '../enquiry-type-actions'
 
 /** Modules → Enquiry Types (REQ-105): the options in the lead form's Enquiry Type dropdown and the Excel import. */
@@ -11,6 +13,7 @@ export default function EnquiryTypeManager() {
   const [newName, setNewName] = useState('')
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const paged = usePaged(types || [], 10)
 
   useEffect(() => { getEnquiryTypesAdmin().then((r) => { setTypes(r.data); if (r.error) toast.error(r.error) }) }, [])
 
@@ -54,10 +57,10 @@ export default function EnquiryTypeManager() {
           {busy === 'new' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add
         </button>
       </form>
-      <ul className="mt-3 divide-y divide-[#eef1f6] rounded-lg border border-[#e8ecf2]">
+      <ul className="mt-3 max-h-96 divide-y divide-[#eef1f6] overflow-y-auto rounded-lg border border-[#e8ecf2]">
         {types === null ? <li className="p-3 text-sm text-[#5a6a82]">Loading...</li>
           : types.length === 0 ? <li className="p-3 text-sm text-[#5a6a82]">No types yet. The defaults are used until you add one.</li>
-          : types.map((t) => (
+          : paged.pageItems.map((t) => (
             <li key={t.id} className="flex items-center gap-2 px-3 py-1.5">
               {editing?.id === t.id ? (
                 <>
@@ -76,6 +79,7 @@ export default function EnquiryTypeManager() {
             </li>
           ))}
       </ul>
+      <TablePagination page={paged.page} pageSize={paged.pageSize} total={paged.total} onPageChange={paged.setPage} label="enquiry types" />
     </div>
   )
 }

@@ -223,7 +223,7 @@ export default function LeadSourceManager({ initialSources }: LeadSourceManagerP
       </div>
 
       {/* Sources Table */}
-      <div className="overflow-x-auto">
+      <div className="max-h-[32rem] overflow-auto">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-[#f8fafc] border-b border-[#e8ecf2] text-[11px] font-semibold text-[#5a6a82] uppercase tracking-normal sm:tracking-wider">

@@ -10,8 +10,6 @@ import { KILL_SWITCH_KEY, REASON_MAX, SWITCH_KEYS, normalizeKillSwitches, offSwi
 
 /** Modules → Kill Switches. Changing = Super Admin (Modules access). The banner status is readable by any signed-in user. */
 
-export interface KillSwitchLogRow { id: string; switch_key: string; turned_on: boolean; reason: string | null; changed_by_name: string | null; created_at: string }
-
 /** For the red banner and greyed buttons: which switches are off, and why. */
 export async function getKillSwitchStatus(): Promise<{ off: { key: SwitchKey; reason: string | null }[] }> {
   const session = await getCachedAuthSession()
@@ -20,15 +18,10 @@ export async function getKillSwitchStatus(): Promise<{ off: { key: SwitchKey; re
   return { off: offSwitches(s).map((key) => ({ key, reason: s[key].reason })) }
 }
 
-export async function getKillSwitchAdmin(): Promise<{ data: KillSwitches | null; log: KillSwitchLogRow[]; error?: string }> {
+export async function getKillSwitchAdmin(): Promise<{ data: KillSwitches | null; error?: string }> {
   const auth = await checkActionAccess('modules', 'view')
-  if (!auth.authorized) return { data: null, log: [], error: auth.error }
-  const db = createServiceClient()
-  const [data, { data: log }] = await Promise.all([
-    loadKillSwitches(db),
-    db.from('kill_switch_log').select('id, switch_key, turned_on, reason, changed_by_name, created_at').order('created_at', { ascending: false }).limit(10),
-  ])
-  return { data, log: (log || []) as KillSwitchLogRow[] }
+  if (!auth.authorized) return { data: null, error: auth.error }
+  return { data: await loadKillSwitches(createServiceClient()) }
 }
 
 export async function setKillSwitch(key: string, on: boolean, reason?: string): Promise<{ success: boolean; data?: KillSwitches; catchUpDays?: number; error?: string }> {
@@ -62,7 +55,6 @@ export async function setKillSwitch(key: string, on: boolean, reason?: string): 
   if (!saved || !before) return { success: false, error: 'Could not save. Please try again.' }
   const next = saved
 
-  await db.from('kill_switch_log').insert({ switch_key: k, turned_on: on, reason: why, changed_by: auth.user?.id || null, changed_by_name: by })
   revalidatePath('/crm/modules')
 
   // CRM switched back on: collect the Meta leads that arrived while it was off (in the background)
