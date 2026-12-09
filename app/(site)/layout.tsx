@@ -5,6 +5,7 @@ import { Bricolage_Grotesque, Figtree } from 'next/font/google'
 import { SITE_BRAND, SITE_CONTACT, SOCIAL_LINKS, getSeoSiteUrl } from '@/lib/site-config'
 import { SiteHeader } from '@/components/site/SiteHeader'
 import { SiteFooter } from '@/components/site/SiteFooter'
+import { loadWebsiteMenu } from '@/lib/website-menu'
 import { WhatsAppFab } from '@/components/site/WhatsAppFab'
 import { SplashScreen } from '@/components/site/SplashScreen'
 import { LazyEnquiryPopup } from '@/components/site/LazyEnquiryPopup'
@@ -47,12 +48,13 @@ const jsonLd = {
 }
 
 // Public website shell (Home / About / Projects). The CRM lives at /crm with its own layout.
-export default function SiteLayout({ children }: { children: React.ReactNode }) {
+export default async function SiteLayout({ children }: { children: React.ReactNode }) {
+  const serviceLinks = await loadWebsiteMenu()
   return (
     <div className={`${display.variable} ${body.variable} flex min-h-screen flex-col bg-white font-body`}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
       <SplashScreen />
-      <SiteHeader />
+      <SiteHeader serviceLinks={serviceLinks} />
       <main className="flex flex-1 flex-col">{children}</main>
       <SiteFooter brand={SITE_BRAND} />
       <WhatsAppFab />

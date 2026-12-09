@@ -15,6 +15,8 @@ import { EnquirySection } from '@/components/site/EnquirySection'
 import { TestimonialsSection } from '@/components/site/TestimonialsSection'
 import { AutoRefresh } from '@/components/site/AutoRefresh'
 import { getPublishedTestimonials } from '@/lib/website-projects'
+import { loadWebsiteMenu } from '@/lib/website-menu'
+import { ServicesStrip } from '@/components/site/ServicesStrip'
 
 export const metadata: Metadata = {
   title: 'Mee Sampadha | Apartments, Villas & Plots in Hyderabad',
@@ -74,7 +76,7 @@ const h2 = 'font-display text-3xl font-semibold tracking-tight sm:text-4xl'
 export const revalidate = 300
 
 export default async function HomePage() {
-  const testimonials = await getPublishedTestimonials()
+  const [testimonials, serviceLinks] = await Promise.all([getPublishedTestimonials(), loadWebsiteMenu()])
   return (
     <>
       <AutoRefresh />
@@ -112,6 +114,8 @@ export default async function HomePage() {
         </a>
         <Roofline className="absolute inset-x-0 bottom-[5.5rem] h-36 w-full sm:h-48" />
       </section>
+
+      <ServicesStrip links={serviceLinks} />
 
       <section id="looking-for" className={`${wrap} scroll-mt-20 py-16 sm:py-24`} aria-labelledby="looking-for-title">
         <Reveal><LookingFor /></Reveal>
