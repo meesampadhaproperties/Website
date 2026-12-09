@@ -331,6 +331,11 @@ export default function LeadsClient({
     )
   }
 
+  // "All" source pill: selects every source. All selected = no source restriction, so leads with an unlisted or older source still show.
+  const allSourceKeys = sources.map((src: any) => String(src.key || src.name || '').toLowerCase().trim()).filter(Boolean)
+  const allSourcesSelected = allSourceKeys.length > 0 && allSourceKeys.every((k) => selectedSources.includes(k))
+  const toggleAllSources = () => setSelectedSources(allSourcesSelected ? [] : allSourceKeys)
+
   const handleSort = (field: SortField) => {
     if (sortField === field) {
       setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')
@@ -798,7 +803,7 @@ export default function LeadsClient({
         const filters = {
           searchQuery: debouncedSearchQuery,
           project: selectedProject !== 'all' ? selectedProject : undefined,
-          sources: selectedSources,
+          sources: allSourcesSelected ? [] : selectedSources,
           status: selectedStatus,
           startDate: sd,
           endDate: ed,
@@ -828,7 +833,7 @@ export default function LeadsClient({
 
 
   // Badge on the phone "Filters" button: how many filter groups are active (search excluded: it is always visible)
-  const activeFilterCount = (selectedProject !== 'all' ? 1 : 0) + (selectedStatus !== 'all' ? 1 : 0) + (selectedSources.length > 0 ? 1 : 0) + ((startDate || endDate) ? 1 : 0)
+  const activeFilterCount = (selectedProject !== 'all' ? 1 : 0) + (selectedStatus !== 'all' ? 1 : 0) + (selectedSources.length > 0 && !allSourcesSelected ? 1 : 0) + ((startDate || endDate) ? 1 : 0)
 
   return (
     <div className="space-y-6">
@@ -1043,6 +1048,18 @@ export default function LeadsClient({
             }}
           >
             <div className="flex items-center gap-1.5 min-w-max py-0.5">
+              <button
+                type="button"
+                onClick={toggleAllSources}
+                aria-pressed={allSourcesSelected}
+                className={`inline-flex items-center px-3 py-2 sm:py-1.5 rounded-full text-xs font-medium transition-all border shrink-0 select-none ${
+                  allSourcesSelected
+                    ? 'bg-[#1e3a5f] text-white border-[#1e3a5f] shadow-xs font-semibold'
+                    : 'bg-[#f3f5f8] text-[#5a6a82] border-transparent hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
+                }`}
+              >
+                All
+              </button>
               {sources.map((src: any) => {
                 const sKey = (src.key || src.name || '').toLowerCase().trim();
                 const isSelected = selectedSources.includes(sKey);
@@ -1280,7 +1297,7 @@ export default function LeadsClient({
 
           {selectedSources.length > 0 && (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-medium bg-[#f3f5f8] text-[#5a6a82] border border-[#e8ecf2]">
-              Source: {selectedSources.map(s => {
+              Source: {allSourcesSelected ? 'All' : selectedSources.map(s => {
                 const found = sources.find((src: any) => (src.key || '').toLowerCase() === s.toLowerCase());
                 return found ? found.name : s.charAt(0).toUpperCase() + s.slice(1);
               }).join(', ')}
@@ -2366,7 +2383,7 @@ export default function LeadsClient({
         activeFiltersSummary={
           [
             selectedStatus !== 'all' ? `Status: ${selectedStatus}` : null,
-            selectedSources.length > 0 ? `Source: ${selectedSources.join(', ')}` : null,
+            selectedSources.length > 0 ? `Source: ${allSourcesSelected ? 'All' : selectedSources.join(', ')}` : null,
             startDate ? `From: ${startDate}` : null,
             endDate ? `To: ${endDate}` : null,
             debouncedSearchQuery ? `Search: "${debouncedSearchQuery}"` : null

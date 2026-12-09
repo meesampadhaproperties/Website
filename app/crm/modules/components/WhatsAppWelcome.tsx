@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useState, useTransition } from 'react'
-import { AlertCircle, Info, Loader2, MessageCircle, Send } from 'lucide-react'
+import { AlertCircle, Loader2, MessageCircle, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormImportSwitch } from '@/components/FormImportSwitch'
 import {
@@ -121,14 +121,7 @@ export default function WhatsAppWelcome() {
                 <code className="rounded bg-amber-100 px-1 py-0.5 text-[11px]">WHATSAPP_PHONE_NUMBER_ID</code> to enable automatic WhatsApp welcome sends.
               </div>
             </div>
-          ) : (
-            <div className="flex items-start gap-2.5 rounded-lg border border-[#e8ecf2] bg-[#f8fafc] p-3 text-xs text-[#5a6a82]">
-              <Info className="h-4 w-4 text-[#1e3a5f] shrink-0 mt-0.5" />
-              <div>
-                Sends via Meta template <strong className="text-[#0f1d33]">{templateName}</strong> (paid template outside 24h window). Deliveries work once <strong className="text-[#0f1d33]">{templateName}</strong> is <strong className="text-[#0f1d33]">Approved</strong> on Meta and your Meta prepaid balance is funded.
-              </div>
-            </div>
-          )}
+          ) : null}
 
           <div className="rounded-xl border border-[#e8ecf2] bg-[#f8fafc] p-3.5">
             <label htmlFor="wa-welcome-test-phone" className="block text-xs font-semibold text-[#0f1d33] mb-1.5">
