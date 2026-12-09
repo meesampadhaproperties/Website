@@ -5,19 +5,18 @@ import { Loader2, Power, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { SMS_ENABLED } from '@/lib/sms'
 import { REASON_MAX, SWITCH_INFO, SWITCH_KEYS, type KillSwitches, type SwitchKey } from '@/lib/kill-switch'
-import { getKillSwitchAdmin, setKillSwitch, type KillSwitchLogRow } from '../kill-switch-actions'
+import { getKillSwitchAdmin, setKillSwitch } from '../kill-switch-actions'
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
 
 /** Modules → Kill Switches: four separate switches. Off = stops that part immediately. */
 export default function KillSwitchesCard() {
   const [state, setState] = useState<KillSwitches | null>(null)
-  const [log, setLog] = useState<KillSwitchLogRow[]>([])
   const [confirm, setConfirm] = useState<{ key: SwitchKey; on: boolean } | null>(null)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const load = () => getKillSwitchAdmin().then((r) => { if (r.error) toast.error(r.error); setState(r.data); setLog(r.log) })
+  const load = () => getKillSwitchAdmin().then((r) => { if (r.error) toast.error(r.error); setState(r.data) })
   useEffect(() => { load() }, [])
 
   const apply = async () => {
@@ -76,19 +75,6 @@ export default function KillSwitchesCard() {
             )
           })}
         </ul>
-      )}
-
-      {log.length > 0 && (
-        <details className="border-t border-[#e8ecf2] px-4 py-3 text-xs text-[#5a6a82]">
-          <summary className="cursor-pointer font-semibold text-[#0f1d33]">Recent changes</summary>
-          <ul className="mt-2 space-y-1">
-            {log.map((l) => (
-              <li key={l.id}>
-                <span className="font-semibold">{SWITCH_INFO[l.switch_key as SwitchKey]?.label || l.switch_key}</span> {l.turned_on ? 'switched on' : 'switched off'} by {l.changed_by_name || 'someone'}, {when(l.created_at)}{l.reason ? `. ${l.reason}` : ''}
-              </li>
-            ))}
-          </ul>
-        </details>
       )}
 
       {confirm && (

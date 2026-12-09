@@ -1,6 +1,8 @@
 'use client'
 
 import ReportSlotPicker from './ReportSlotPicker'
+import TablePagination from '@/components/TablePagination'
+import { usePaged } from '@/components/usePaged'
 
 import React from 'react'
 import { 
@@ -163,6 +165,7 @@ function WhatsAppRecipientsModal({
   isRefreshing,
   onRefresh
 }: WhatsAppRecipientsModalProps) {
+  const paged = usePaged(waRecipients, 10)
   if (!isOpen) return null
 
   return (
@@ -216,7 +219,7 @@ function WhatsAppRecipientsModal({
             </div>
           )}
 
-          {waRecipients.map((r) => {
+          {paged.pageItems.map((r) => {
             const formattedPhone = extractTenDigitWaPhone(r.phone_number)
             const isEditing = editingWaId === r.id
 
@@ -359,6 +362,7 @@ function WhatsAppRecipientsModal({
             )
           })}
         </div>
+        <TablePagination page={paged.page} pageSize={paged.pageSize} total={paged.total} onPageChange={paged.setPage} label="numbers" />
       </div>
     </div>
   )

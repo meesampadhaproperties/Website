@@ -144,14 +144,6 @@ export default function EmailTemplate() {
               <label className={label}>Sign-off</label>
               <textarea value={cfg.footer} onChange={(e) => set('footer', e.target.value)} rows={2} maxLength={WELCOME_LIMITS.footer} className={`${input} mt-1 resize-y py-2`} />
             </div>
-            <div>
-              <label className={label}>Brand colour</label>
-              <div className="mt-1 flex items-center gap-3">
-                <input type="color" value={cfg.brandColor} onChange={(e) => set('brandColor', e.target.value)} className="h-11 w-14 cursor-pointer rounded-lg border border-[#e8ecf2] bg-white p-1" aria-label="Brand colour" />
-                <span className="text-xs text-[#5a6a82]">{cfg.brandColor}</span>
-              </div>
-            </div>
-
             <button type="submit" disabled={saving}
               className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0f1d33] px-4 text-sm font-semibold text-white cursor-pointer hover:bg-[#1e3a5f] disabled:opacity-60 sm:w-auto">
               {saving && <Loader2 className="h-4 w-4 animate-spin" />} Save template

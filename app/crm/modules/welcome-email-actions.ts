@@ -7,7 +7,7 @@ import { COMPANY_NAME } from '@/lib/site-config'
 import { emailConfigured, sendEmails } from '@/lib/email'
 import { isValidEmail } from '@/lib/outreach'
 import { loadWelcomeConfig } from '@/lib/welcome-email-send'
-import { WELCOME_EMAIL_KEY, isHexColor, isHttpUrl, normalizeWelcomeConfig, renderWelcomeEmail, type WelcomeEmailConfig } from '@/lib/welcome-email'
+import { WELCOME_EMAIL_KEY, isHttpUrl, normalizeWelcomeConfig, renderWelcomeEmail, type WelcomeEmailConfig } from '@/lib/welcome-email'
 
 /** Modules → Email Template. Super Admin only ('modules' access). */
 
@@ -36,7 +36,6 @@ export async function saveWelcomeEmail(input: WelcomeEmailConfig): Promise<{ suc
   const body = cfg.body.trim()
   if (!subject) return { success: false, error: 'Please write a subject.' }
   if (!body) return { success: false, error: 'Please write the message.' }
-  if (!isHexColor(String(input?.brandColor || ''))) return { success: false, error: 'Pick a valid colour.' }
   if (cfg.logoUrl && !isHttpUrl(cfg.logoUrl)) return { success: false, error: 'Invalid logo.' }
   if (cfg.enabled && !emailConfigured()) return { success: false, error: 'Email is not set up yet (RESEND_API_KEY and RESEND_FROM_EMAIL in Vercel), so it cannot be turned on.' }
 

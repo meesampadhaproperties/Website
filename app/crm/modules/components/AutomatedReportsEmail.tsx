@@ -1,6 +1,8 @@
 'use client'
 
 import ReportSlotPicker from './ReportSlotPicker'
+import TablePagination from '@/components/TablePagination'
+import { usePaged } from '@/components/usePaged'
 
 import React from 'react'
 import { 
@@ -155,6 +157,7 @@ function EmailRecipientsModal({
   deletingEmailId,
   onDeleteEmail
 }: EmailRecipientsModalProps) {
+  const paged = usePaged(recipients, 10)
   if (!isOpen) return null
 
   const totalCount = recipients.length
@@ -199,7 +202,7 @@ function EmailRecipientsModal({
           )}
 
           {/* Recipients List */}
-          {recipients.map((r) => {
+          {paged.pageItems.map((r) => {
             const isEditing = editingEmailId === r.id
 
             if (isEditing) {
@@ -335,6 +338,7 @@ function EmailRecipientsModal({
             )
           })}
         </div>
+        <TablePagination page={paged.page} pageSize={paged.pageSize} total={paged.total} onPageChange={paged.setPage} label="recipients" />
       </div>
     </div>
   )

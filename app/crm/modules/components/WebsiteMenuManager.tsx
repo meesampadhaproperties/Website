@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Globe, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
+import TablePagination from '@/components/TablePagination'
+import { usePaged } from '@/components/usePaged'
 import type { WebsiteMenuLink } from '@/lib/website-menu'
 import { addWebsiteMenuLink, deleteWebsiteMenuLink, getWebsiteMenuAdmin, moveWebsiteMenuLink, updateWebsiteMenuLink } from '../website-menu-actions'
 
@@ -14,6 +16,7 @@ export default function WebsiteMenuManager() {
   const [newUrl, setNewUrl] = useState('')
   const [editing, setEditing] = useState<{ id: string; name: string; url: string } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const paged = usePaged(links || [], 10)
 
   useEffect(() => {
     getWebsiteMenuAdmin().then((r) => { setLinks(r.data); setLoadError(r.error || null) })
@@ -72,10 +75,10 @@ export default function WebsiteMenuManager() {
 
       {loadError && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{loadError}</p>}
 
-      <ul className="mt-3 divide-y divide-[#eef1f6] rounded-lg border border-[#e8ecf2]">
+      <ul className="mt-3 max-h-96 divide-y divide-[#eef1f6] overflow-y-auto rounded-lg border border-[#e8ecf2]">
         {links === null ? <li className="p-3 text-sm text-[#5a6a82]">Loading...</li>
           : links.length === 0 ? <li className="p-3 text-sm text-[#5a6a82]">No menu options yet. Add the first one above.</li>
-          : links.map((l, i) => (
+          : paged.pageItems.map((l, idx) => { const i = paged.offset + idx; return (
             <li key={l.id} className="flex flex-wrap items-center gap-2 px-3 py-1.5 sm:flex-nowrap">
               {editing?.id === l.id ? (
                 <>
@@ -99,8 +102,9 @@ export default function WebsiteMenuManager() {
                 </>
               )}
             </li>
-          ))}
+          ) })}
       </ul>
+      <TablePagination page={paged.page} pageSize={paged.pageSize} total={paged.total} onPageChange={paged.setPage} label="menu options" />
     </div>
   )
 }

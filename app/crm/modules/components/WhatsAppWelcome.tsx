@@ -91,7 +91,7 @@ export default function WhatsAppWelcome() {
             </span>
           </div>
           <p className="mt-1 text-xs text-[#5a6a82]">
-            Automatically sends the WhatsApp bot welcome menu (Explore projects · Contact us) to new non-WhatsApp leads so they can start the bot conversation without saying Hi first.
+            Automatically messages each new lead from the website form, Meta lead forms or Add Lead on WhatsApp. They reply "Hi" and the bot shows its menu (Explore projects). Leads who came through WhatsApp are skipped, and nobody is welcomed twice.
           </p>
         </div>
 
