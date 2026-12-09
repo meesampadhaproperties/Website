@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import { Loader2, MessageSquareText, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
+import TablePagination from '@/components/TablePagination'
+import { usePaged } from '@/components/usePaged'
 import { FormImportSwitch } from '@/components/FormImportSwitch'
 import { templateVariables } from '@/lib/sms'
 import { deleteSmsTemplate, getSmsTemplatesAdmin, saveSmsTemplate, setSmsTemplateActive, type SmsTemplate } from '../sms-actions'
@@ -19,6 +21,7 @@ export default function SmsTemplatesManager() {
   const [keyConfigured, setKeyConfigured] = useState(true)
   const [form, setForm] = useState<typeof EMPTY | null>(null)
   const [saving, setSaving] = useState(false)
+  const paged = usePaged(templates || [], 10)
   const [busyId, setBusyId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -128,8 +131,9 @@ export default function SmsTemplatesManager() {
         ) : templates.length === 0 ? (
           <p className="rounded-xl border border-dashed border-[#d0d7e2] p-3 text-center text-sm text-[#5a6a82]">No SMS templates yet.</p>
         ) : (
-          <ul className="flex flex-col gap-2">
-            {templates.map((t) => (
+          <>
+          <ul className="flex max-h-96 flex-col gap-2 overflow-y-auto pr-1">
+            {paged.pageItems.map((t) => (
               <li key={t.id} className="flex flex-col gap-2 rounded-xl border border-[#e8ecf2] p-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -152,6 +156,8 @@ export default function SmsTemplatesManager() {
               </li>
             ))}
           </ul>
+          <TablePagination page={paged.page} pageSize={paged.pageSize} total={paged.total} onPageChange={paged.setPage} label="templates" />
+          </>
         )}
       </div>
     </div>

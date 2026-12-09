@@ -65,7 +65,7 @@ export async function sendWelcomeWhatsAppTest(
 
   const companyName = await loadCrmCompanyName()
   const bodyText = botWelcomeTemplateBody(companyName)
-  const res = await sendWhatsAppTemplate(key.slice(1), 'Rohit', bodyText)
+  const res = await sendWhatsAppTemplate(key.slice(1), 'there', bodyText)
 
   if (!res.ok) {
     return { error: res.error || `Failed to send ${BULK_TEMPLATE_NAME} template.` }

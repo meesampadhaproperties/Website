@@ -13,7 +13,6 @@ export interface WelcomeEmailConfig {
   body: string
   footer: string
   logoUrl: string
-  brandColor: string
 }
 
 export const WELCOME_EMAIL_KEY = 'welcome_email'
@@ -25,12 +24,13 @@ export const DEFAULT_WELCOME_EMAIL: WelcomeEmailConfig = {
   body: 'Thank you for your interest in {project}.\n\nOur team will contact you shortly. If you have any questions in the meantime, just reply to this email.',
   footer: 'Warm regards,\nTeam',
   logoUrl: '',
-  brandColor: '#0f1d33',
 }
+
+/** Header band colour of the welcome email. Fixed (not editable in the CRM). */
+const EMAIL_BRAND_COLOR = '#0f1d33'
 
 export const WELCOME_LIMITS = { subject: 200, heading: 150, body: 5000, footer: 500 } as const
 
-export const isHexColor = (v: string) => /^#[0-9a-f]{6}$/i.test(v)
 export const isHttpUrl = (v: string) => /^https?:\/\/[^\s]+$/i.test(v)
 
 const esc = (s: string) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -47,14 +47,13 @@ export function normalizeWelcomeConfig(raw: unknown): WelcomeEmailConfig {
     body: text('body', WELCOME_LIMITS.body),
     footer: text('footer', WELCOME_LIMITS.footer),
     logoUrl: text('logoUrl', 1000),
-    brandColor: typeof r.brandColor === 'string' && isHexColor(r.brandColor) ? r.brandColor : DEFAULT_WELCOME_EMAIL.brandColor,
   }
 }
 
 /** Builds the email for one customer. Customer-typed values are escaped AFTER they are filled in. */
 export function renderWelcomeEmail(cfg: WelcomeEmailConfig, lead: { name?: string | null; project?: string | null }, companyName: string) {
   const fill = (t: string) => personalize(t, lead)
-  const color = isHexColor(cfg.brandColor) ? cfg.brandColor : DEFAULT_WELCOME_EMAIL.brandColor
+  const color = EMAIL_BRAND_COLOR
   const subject = fill(cfg.subject).replace(/[\r\n]+/g, ' ').trim()
   const heading = fill(cfg.heading).trim()
   const body = fill(cfg.body).trim()

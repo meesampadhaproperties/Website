@@ -52,10 +52,10 @@ export function shouldSendWelcomeWhatsApp(
   return { ok: true, phoneKey }
 }
 
-/** Single-line version of the bot's welcome prompt for Meta template parameter {{2}}. */
+/** Single-line message for Meta template parameter {{2}}. The template has no buttons, so it asks the customer to reply; their reply opens the chat and the bot answers with the menu. */
 export function botWelcomeTemplateBody(companyName?: string | null): string {
   const company = cleanField(String(companyName || ''), 80) || COMPANY_NAME || DEFAULT_COMPANY_NAME
-  return `Welcome to ${company}! 🏡 Please select an option.`
+  return `Thanks for your interest in ${company}! 🏡 Reply "Hi" to explore our projects and get their details.`
 }
 
 export function formatAutoWelcomeActivityText(firstName: string, bodyText: string): string {
