@@ -8,6 +8,12 @@ import { validatePasswordPolicy } from '@/lib/auth/password-policy'
 import { revalidatePath } from 'next/cache'
 import { getCachedAuthSession } from '@/lib/auth/permissions'
 
+/** One-time "set / reset password" link on our own site: /auth/confirm verifies it, then opens the set-password page. */
+async function ownSiteEmailLink(hashedToken: string): Promise<string> {
+  const q = new URLSearchParams({ token_hash: hashedToken, type: 'recovery', next: '/crm/reset-password' })
+  return `${await getRequestSiteUrl()}/auth/confirm?${q.toString()}`
+}
+
 function getAdminClient() {
   return createServiceClient()
 }
@@ -83,19 +89,19 @@ export async function addAdminUser(formData: FormData) {
       return { error: `Could not grant CRM access: ${updateError.message}` }
     }
 
-    const loginUrl = `${await getRequestSiteUrl()}/crm/login`
+    // "Set your password" link: goes straight to our own domain, then to the set-password page
     const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
       type: 'recovery',
       email: email,
-      options: {
-        redirectTo: loginUrl
-      }
     })
 
-    if (linkError || !linkData.properties?.action_link) {
+    const setPasswordLink = linkData?.properties?.hashed_token
+      ? await ownSiteEmailLink(linkData.properties.hashed_token)
+      : null
+    if (linkError || !setPasswordLink) {
       console.error('Failed to generate invite link:', linkError?.message)
     } else {
-      await sendUserCredentials(email, name, role, linkData.properties.action_link)
+      await sendUserCredentials(email, name, role, setPasswordLink)
     }
   }
 
@@ -258,26 +264,28 @@ export async function sendPasswordResetEmail(email: string) {
     }
   })
 
-  const actionLink = linkData?.properties?.action_link || null
+  // Link straight to our own domain (not via Supabase's Site URL, which pointed at the vercel.app address)
+  const actionLink = linkData?.properties?.hashed_token
+    ? await ownSiteEmailLink(linkData.properties.hashed_token)
+    : null
 
-  // 2. Dispatch real password reset email via Supabase Auth native delivery
-  const { error: resetError } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-    redirectTo: redirectUrl
-  })
-
-  // 3. If external Resend provider is configured, also dispatch via Resend
+  // Send our own email (Resend). Only fall back to Supabase's built-in email if we could not make a link.
+  let resetError: { message: string } | null = null
   if (actionLink) {
     await sendPasswordResetLink(cleanEmail, actionLink)
+  } else {
+    const r = await supabase.auth.resetPasswordForEmail(cleanEmail, { redirectTo: redirectUrl })
+    resetError = r.error
   }
 
-  if (resetError && linkError) {
-    return { error: resetError?.message || linkError?.message || 'Failed to dispatch password reset email' }
+  if (!actionLink && resetError) {
+    return { error: resetError.message || linkError?.message || 'Failed to dispatch password reset email' }
   }
 
-  return { 
-    success: true, 
+  return {
+    success: true,
     resetLink: actionLink,
-    emailSent: !resetError 
+    emailSent: !resetError
   }
 }
 

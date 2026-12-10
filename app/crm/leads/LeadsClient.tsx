@@ -386,7 +386,12 @@ export default function LeadsClient({
   const [enquiryTypes, setEnquiryTypes] = useState<string[]>([...ENQUIRY_TYPES])
   useEffect(() => { getEnquiryTypeOptions().then((t) => { if (t.length) setEnquiryTypes(t) }).catch(() => {}) }, [])
   const [budgets, setBudgets] = useState<string[]>([])
-  useEffect(() => { getBudgetOptions().then((t) => setBudgets(t)).catch(() => {}) }, [])
+  // Reload every time the lead form opens, so budgets added or renamed in Modules show without a page refresh
+  useEffect(() => {
+    if (!isModalOpen) return
+    getBudgetOptions().then((t) => setBudgets(t)).catch(() => {})
+    getEnquiryTypeOptions().then((t) => { if (t.length) setEnquiryTypes(t) }).catch(() => {})
+  }, [isModalOpen])
 
   // Load projects list on mount
   useEffect(() => {
@@ -2072,7 +2077,7 @@ export default function LeadsClient({
                     return (
                       <div className="relative">
                         <select
-                          key={`budget-${editingLead?.id || 'new-lead'}-${budgets.length}`}
+                          key={`budget-${editingLead?.id || 'new-lead'}-${budgets.join('|')}`}
                           name="budget"
                           id="budget"
                           defaultValue={listed || (legacy ? '__keep__' : '')}
