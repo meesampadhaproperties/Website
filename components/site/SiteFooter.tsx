@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Mail, MapPin, Phone } from 'lucide-react'
 import { SITE_CONTACT } from '@/lib/site-config'
+import { phoneHref, type FooterContact } from '@/lib/footer-contact-config'
 import { FOOTER_EXTRA_NAV, LEGAL_NAV, SITE_NAV } from './nav'
 import { SiteLogo } from './SiteLogo'
 import { SocialLinks } from './SocialLinks'
@@ -8,8 +9,9 @@ import { SocialLinks } from './SocialLinks'
 const heading = 'text-base font-semibold uppercase tracking-widest text-site-gold'
 const link = 'inline-flex min-h-11 items-center text-sm text-white/80 transition-colors hover:text-site-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-site-gold'
 
-export function SiteFooter({ brand }: { brand: string }) {
-  const { address } = SITE_CONTACT
+export function SiteFooter({ brand, contact }: { brand: string; contact: FooterContact }) {
+  const addressLines = contact.address.split('\n').filter(Boolean)
+  const hasContact = addressLines.length > 0 || contact.phones.length > 0 || contact.emails.length > 0
   return (
     <footer className="relative isolate overflow-hidden border-t border-site-gold/20 bg-site-ink text-white">
       {/* Soft gold glow + skyline-style grid, echoing the reference footer */}
@@ -30,25 +32,30 @@ export function SiteFooter({ brand }: { brand: string }) {
           </ul>
         </nav>
 
-        <div>
+        {/* Contact: managed in CRM → Modules & Access → Footer Contact */}
+        {hasContact ? <div>
           <h2 className={heading}>Contact</h2>
           <address className="mt-4 space-y-1 text-sm leading-relaxed not-italic text-white/85">
-            <p className="flex gap-4">
-              <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-site-green" aria-hidden />
-              <span>{address.lines.map((l) => <span key={l} className="block">{l}</span>)}</span>
-            </p>
-            <p className="flex items-center gap-4">
-              <Phone className="h-5 w-5 shrink-0 text-site-green" aria-hidden />
-              <a href={SITE_CONTACT.phoneHref} className="inline-flex min-h-11 items-center hover:text-site-gold">{SITE_CONTACT.phone}</a>
-            </p>
-            {SITE_CONTACT.emails.map((email) => (
+            {addressLines.length > 0 && (
+              <p className="flex gap-4">
+                <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-site-green" aria-hidden />
+                <span>{addressLines.map((l, i) => <span key={i} className="block">{l}</span>)}</span>
+              </p>
+            )}
+            {contact.phones.map((phone) => (
+              <p key={phone} className="flex items-center gap-4">
+                <Phone className="h-5 w-5 shrink-0 text-site-green" aria-hidden />
+                <a href={phoneHref(phone)} className="inline-flex min-h-11 items-center hover:text-site-gold">{phone}</a>
+              </p>
+            ))}
+            {contact.emails.map((email) => (
               <p key={email} className="flex items-center gap-4">
                 <Mail className="h-5 w-5 shrink-0 text-site-green" aria-hidden />
                 <a href={`mailto:${email}`} className="inline-flex min-h-11 items-center break-all hover:text-site-gold">{email}</a>
               </p>
             ))}
           </address>
-        </div>
+        </div> : <div aria-hidden />}
 
         <div>
           <h2 className={heading}>Follow Us</h2>

@@ -30,6 +30,7 @@ import LeadStatusManager from './components/LeadStatusManager'
 import LeadSourceManager from './components/LeadSourceManager'
 import BudgetManager from './components/BudgetManager'
 import WebsiteMenuManager from './components/WebsiteMenuManager'
+import FooterContactManager from './components/FooterContactManager'
 import KillSwitchesCard from './components/KillSwitchesCard'
 import SmsTemplatesManager from './components/SmsTemplatesManager'
 import SmsTemplatesDisabled from './components/SmsTemplatesDisabled'
@@ -417,6 +418,11 @@ export default function ModulesClient({ initialRecipients, initialWaRecipients, 
       {/* Website header "Services" dropdown */}
       <div className="mb-6">
         <WebsiteMenuManager />
+      </div>
+
+      {/* Website footer "Contact" section */}
+      <div className="mb-6">
+        <FooterContactManager />
       </div>
 
       {/* Enquiry Types Module */}

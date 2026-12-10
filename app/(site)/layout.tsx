@@ -6,6 +6,7 @@ import { SITE_BRAND, SITE_CONTACT, SOCIAL_LINKS, getSeoSiteUrl } from '@/lib/sit
 import { SiteHeader } from '@/components/site/SiteHeader'
 import { SiteFooter } from '@/components/site/SiteFooter'
 import { loadWebsiteMenu } from '@/lib/website-menu'
+import { loadFooterContact } from '@/lib/footer-contact'
 import { WhatsAppFab } from '@/components/site/WhatsAppFab'
 import { SplashScreen } from '@/components/site/SplashScreen'
 import { LazyEnquiryPopup } from '@/components/site/LazyEnquiryPopup'
@@ -49,14 +50,14 @@ const jsonLd = {
 
 // Public website shell (Home / About / Projects). The CRM lives at /crm with its own layout.
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
-  const serviceLinks = await loadWebsiteMenu()
+  const [serviceLinks, footerContact] = await Promise.all([loadWebsiteMenu(), loadFooterContact()])
   return (
     <div className={`${display.variable} ${body.variable} flex min-h-screen flex-col bg-white font-body`}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
       <SplashScreen />
       <SiteHeader serviceLinks={serviceLinks} />
       <main className="flex flex-1 flex-col">{children}</main>
-      <SiteFooter brand={SITE_BRAND} />
+      <SiteFooter brand={SITE_BRAND} contact={footerContact} />
       <WhatsAppFab />
       <LazyEnquiryPopup />
       {/* Visitor stats + real-user speed. Public website only: CRM pages (private lead/project addresses) are never sent. */}
