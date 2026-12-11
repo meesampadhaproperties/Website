@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { Mail, MapPin, Phone } from 'lucide-react'
 import { SITE_CONTACT } from '@/lib/site-config'
-import { phoneHref, type FooterContact } from '@/lib/footer-contact-config'
+import { phoneHref, visibleSocials, type FooterContact, type FooterSocial } from '@/lib/footer-contact-config'
 import { FOOTER_EXTRA_NAV, LEGAL_NAV, SITE_NAV } from './nav'
 import { SiteLogo } from './SiteLogo'
 import { SocialLinks } from './SocialLinks'
@@ -9,7 +9,7 @@ import { SocialLinks } from './SocialLinks'
 const heading = 'text-base font-semibold uppercase tracking-widest text-site-gold'
 const link = 'inline-flex min-h-11 items-center text-sm text-white/80 transition-colors hover:text-site-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-site-gold'
 
-export function SiteFooter({ brand, contact }: { brand: string; contact: FooterContact }) {
+export function SiteFooter({ brand, contact, social }: { brand: string; contact: FooterContact; social: FooterSocial }) {
   const addressLines = contact.address.split('\n').filter(Boolean)
   const hasContact = addressLines.length > 0 || contact.phones.length > 0 || contact.emails.length > 0
   return (
@@ -21,6 +21,13 @@ export function SiteFooter({ brand, contact }: { brand: string; contact: FooterC
       <div className="mx-auto grid max-w-[90rem] gap-10 px-3 py-10 sm:px-6 sm:py-12 sm:grid-cols-2 lg:grid-cols-[1.3fr_0.7fr_1.4fr_0.9fr] lg:gap-12 lg:px-8">
         <div>
           <SiteLogo className="h-16 w-auto sm:h-20" sizes="(max-width: 640px) 120px, 160px" />
+          {/* Office location: link set in CRM → Modules & Access → Footer Contact */}
+          {contact.mapsUrl && (
+            <a href={contact.mapsUrl} target="_blank" rel="noopener noreferrer"
+              className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-md border border-site-gold/40 px-4 text-sm font-semibold text-site-gold transition-colors hover:bg-site-gold hover:text-site-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-site-gold">
+              <MapPin className="h-4 w-4" aria-hidden /> View in Google Maps
+            </a>
+          )}
         </div>
 
         <nav aria-label="Quick links">
@@ -57,11 +64,14 @@ export function SiteFooter({ brand, contact }: { brand: string; contact: FooterC
           </address>
         </div> : <div aria-hidden />}
 
-        <div>
-          <h2 className={heading}>Follow Us</h2>
-          <SocialLinks className="mt-4" />
-          <p className="mt-4 max-w-[16rem] text-sm text-white/60">Follow us for new projects and updates.</p>
-        </div>
+        {/* Follow Us: hidden when no icon has a link and is switched on (CRM → Modules & Access → Social Links) */}
+        {visibleSocials(social).length > 0 && (
+          <div>
+            <h2 className={heading}>Follow Us</h2>
+            <SocialLinks links={social} className="mt-4" />
+            <p className="mt-4 max-w-[16rem] text-sm text-white/60">Follow us for new projects and updates.</p>
+          </div>
+        )}
       </div>
 
       <div className="border-t border-white/10">
