@@ -6,6 +6,7 @@ import { findLeadsByPhone } from '@/lib/lead-phone'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
 import { cleanPhoneInput, phoneError } from '@/lib/phone-validation'
 import { redis } from '@/lib/redis'
+import { isSwitchOn } from '@/lib/kill-switch-server'
 import { isValidEmail } from '@/lib/outreach'
 import { queueWelcomeEmail } from '@/lib/welcome-email-send'
 import { queueWelcomeWhatsApp } from '@/lib/welcome-whatsapp-send'
@@ -54,6 +55,10 @@ export async function submitEnquiry(_prev: EnquiryState, formData: FormData): Pr
 
   try {
     const db = createServiceClient()
+    // CRM kill switch (Modules → Kill Switches): when "incoming leads" is off, the website accepts no new enquiries either
+    if (!(await isSwitchOn('crm', db))) {
+      return { ok: false, message: 'We are not taking enquiries online right now. Please call or WhatsApp us instead.', values }
+    }
     const phone = canonicalPhoneNumber(values.phone)
     const now = new Date().toISOString()
 

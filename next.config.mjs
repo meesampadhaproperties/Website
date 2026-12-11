@@ -17,6 +17,9 @@ const supabaseHost = (() => {
 })();
 
 const nextConfig = {
+  // Load exceljs from node_modules at runtime on the server instead of bundling it. Its zip library
+  // has an optional cloud-storage import we never use, which breaks the bundler.
+  serverExternalPackages: ['exceljs'],
   reactStrictMode: true,
   poweredByHeader: false,
   images: {
