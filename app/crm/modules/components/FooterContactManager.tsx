@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Loader2, Mail, MapPin, Phone, Plus, Save, Trash2 } from 'lucide-react'
+import { Loader2, Mail, Map, MapPin, Phone, Plus, Save, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { MAX_ADDRESS, MAX_EMAILS, MAX_PHONES, type FooterContact } from '@/lib/footer-contact-config'
 import { getFooterContactAdmin, saveFooterContact } from '../footer-contact-actions'
@@ -57,7 +57,7 @@ export default function FooterContactManager() {
   return (
     <div className="rounded-xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-xs">
       <h3 className="flex items-center gap-2 text-base font-bold text-[#0f1d33]"><MapPin className="h-5 w-5 text-[#1e3a5f]" /> Footer Contact</h3>
-      <p className="mt-1 text-xs text-[#5a6a82]">The <b>Contact</b> section at the bottom of every website page: one address, up to {MAX_PHONES} phone numbers and up to {MAX_EMAILS} emails. Click Save to update the website.</p>
+      <p className="mt-1 text-xs text-[#5a6a82]">The <b>Contact</b> section at the bottom of every website page: one address, up to {MAX_PHONES} phone numbers and up to {MAX_EMAILS} emails, plus the Google Maps link under the logo. Click Save to update the website.</p>
 
       {loadError && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{loadError}</p>}
       {!form ? (!loadError && <p className="mt-3 text-sm text-[#5a6a82]">Loading...</p>) : (
@@ -75,6 +75,12 @@ export default function FooterContactManager() {
           <div>
             <p className={label}><Mail className="h-4 w-4" /> Emails <span className="font-normal text-[#8a99ad]">({form.emails.length}/{MAX_EMAILS})</span></p>
             {listEditor('emails', MAX_EMAILS, 'info@meesampadha.com', 'email')}
+          </div>
+          <div className="lg:col-span-3">
+            <p className={label}><Map className="h-4 w-4" /> Google Maps link (office location)</p>
+            <input value={form.mapsUrl} onChange={(e) => setForm({ ...form, mapsUrl: e.target.value })} inputMode="url" aria-label="Google Maps link"
+              placeholder="https://maps.app.goo.gl/..." className={`${input} mt-2`} />
+            <p className="mt-1 text-xs text-[#8a99ad]">Shows as <b>View in Google Maps</b> under the logo in the footer. In Google Maps, open your office, tap Share, copy the link and paste it here. Leave empty to hide.</p>
           </div>
         </div>
       )}
