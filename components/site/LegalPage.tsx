@@ -1,5 +1,6 @@
 import { CONTACT_EMAIL, SITE_CONTACT } from '@/lib/site-config'
 import { EnquirySection } from './EnquirySection'
+import { loadPrimaryPhone } from '@/lib/footer-contact'
 
 /** Shared layout for the Privacy Policy and Data Deletion pages: readable prose at phone width. */
 export function LegalPage({ title, updated, children }: { title: string; updated: string; children: React.ReactNode }) {
@@ -18,11 +19,12 @@ export function LegalPage({ title, updated, children }: { title: string; updated
 }
 
 /** Explicit, always-populated contact email & phone required for Meta App Review and DPDP compliance. */
-export function ContactLine() {
+export async function ContactLine() {
+  const primary = await loadPrimaryPhone()
   const email = CONTACT_EMAIL || SITE_CONTACT.emails[0]
   return (
     <>
-      <a href={`mailto:${email}`}>{email}</a> or <a href={SITE_CONTACT.phoneHref}>{SITE_CONTACT.phone}</a>
+      <a href={`mailto:${email}`}>{email}</a>{primary && <> or <a href={primary.href}>{primary.phone}</a></>}
     </>
   )
 }

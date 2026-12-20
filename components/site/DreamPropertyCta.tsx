@@ -1,10 +1,12 @@
 import { Phone } from 'lucide-react'
-import { SITE_CONTACT, whatsappLink } from '@/lib/site-config'
+import { whatsappLink } from '@/lib/site-config'
+import { loadPrimaryPhone } from '@/lib/footer-contact'
 import { WhatsAppIcon } from './WhatsAppIcon'
 
 const btn = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 text-base font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-site-ink'
 
-export function DreamPropertyCta() {
+export async function DreamPropertyCta() {
+  const primary = await loadPrimaryPhone()
   return (
     <section className="bg-site-gold text-site-ink" aria-labelledby="book">
       <div className="mx-auto flex w-full max-w-7xl flex-col items-start gap-8 px-4 py-16 sm:px-6 sm:py-20 md:flex-row md:items-center md:justify-between lg:px-8">
@@ -16,9 +18,9 @@ export function DreamPropertyCta() {
           <a href={whatsappLink('Hi Mee Sampadha, I would like to find a property. Please contact me.')} target="_blank" rel="noopener noreferrer" className={`${btn} bg-site-ink text-white hover:bg-site-panel`}>
             <WhatsAppIcon className="h-5 w-5" /> Contact us
           </a>
-          <a href={SITE_CONTACT.phoneHref} className={`${btn} border-2 border-site-ink text-site-ink hover:bg-site-ink hover:text-white`}>
-            <Phone className="h-5 w-5" aria-hidden /> Call {SITE_CONTACT.phone}
-          </a>
+          {primary && (<a href={primary.href} className={`${btn} border-2 border-site-ink text-site-ink hover:bg-site-ink hover:text-white`}>
+            <Phone className="h-5 w-5" aria-hidden /> Call {primary.phone}
+          </a>)}
         </div>
       </div>
     </section>

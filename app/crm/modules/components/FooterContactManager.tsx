@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Loader2, Mail, Map, MapPin, Phone, Plus, Save, Trash2 } from 'lucide-react'
+import { Loader2, Mail, Map, MapPin, Phone, Plus, Save, Star, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { MAX_ADDRESS, MAX_EMAILS, MAX_PHONES, type FooterContact } from '@/lib/footer-contact-config'
 import { getFooterContactAdmin, saveFooterContact } from '../footer-contact-actions'
@@ -43,6 +43,9 @@ export default function FooterContactManager() {
             <div key={i} className="flex gap-2">
               <input value={v} type={type} inputMode={type === 'tel' ? 'tel' : 'email'} placeholder={placeholder} aria-label={`${k === 'phones' ? 'Phone' : 'Email'} ${i + 1}`}
                 onChange={(e) => setList(k, list.map((x, j) => (j === i ? e.target.value : x)))} className={input} />
+              {k === 'phones' && (i === 0
+                ? <span className="inline-flex h-10 shrink-0 items-center gap-1 rounded-lg bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-700" title="The website uses this number everywhere"><Star className="h-3.5 w-3.5 fill-current" /> Primary</span>
+                : <button type="button" onClick={() => setList(k, [v, ...list.filter((_, j) => j !== i)])} className="inline-flex h-10 shrink-0 items-center gap-1 rounded-lg border border-[#e8ecf2] px-2.5 text-xs font-medium text-[#0f1d33] hover:bg-[#f3f5f8] cursor-pointer" title="Use this number across the website"><Star className="h-3.5 w-3.5" /> Make primary</button>)}
               <button type="button" onClick={() => setList(k, list.filter((_, j) => j !== i))} className={delBtn} aria-label={`Delete ${v || 'this one'}`}><Trash2 className="h-4 w-4" /></button>
             </div>
           ))}
@@ -70,7 +73,8 @@ export default function FooterContactManager() {
           </div>
           <div>
             <p className={label}><Phone className="h-4 w-4" /> Phone numbers <span className="font-normal text-[#8a99ad]">({form.phones.length}/{MAX_PHONES})</span></p>
-            {listEditor('phones', MAX_PHONES, '+91 8977036622', 'tel')}
+            {listEditor('phones', MAX_PHONES, '+91 98765 43210', 'tel')}
+            <p className="mt-1 text-xs text-[#8a99ad]">The <b>Primary</b> number is used on the whole website (Call buttons, WhatsApp bot replies). Only one number can be primary. Click Save after changing it.</p>
           </div>
           <div>
             <p className={label}><Mail className="h-4 w-4" /> Emails <span className="font-normal text-[#8a99ad]">({form.emails.length}/{MAX_EMAILS})</span></p>

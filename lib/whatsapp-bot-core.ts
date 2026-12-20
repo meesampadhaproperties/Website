@@ -18,7 +18,7 @@ export const IGNORED_TYPES = new Set(['reaction', 'system', 'unsupported', 'ephe
 
 export interface WaIncoming {
   id: string
-  /** Sender's number, digits with country code (e.g. 918977036622) */
+  /** Sender's number, digits with country code (e.g. 919876543210) */
   from: string
   /** Name on their WhatsApp profile (may be empty) */
   name: string

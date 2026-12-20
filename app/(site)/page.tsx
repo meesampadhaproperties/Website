@@ -16,7 +16,7 @@ import { TestimonialsSection } from '@/components/site/TestimonialsSection'
 import { AutoRefresh } from '@/components/site/AutoRefresh'
 import { getPublishedTestimonials } from '@/lib/website-projects'
 import { loadWebsiteMenu } from '@/lib/website-menu'
-import { loadFooterSocial } from '@/lib/footer-contact'
+import { loadFooterSocial, loadPrimaryPhone } from '@/lib/footer-contact'
 import { ServicesStrip } from '@/components/site/ServicesStrip'
 
 export const metadata: Metadata = {
@@ -77,6 +77,7 @@ const h2 = 'font-display text-3xl font-semibold tracking-tight sm:text-4xl'
 export const revalidate = 300
 
 export default async function HomePage() {
+  const primary = await loadPrimaryPhone()
   const [testimonials, serviceLinks, social] = await Promise.all([getPublishedTestimonials(), loadWebsiteMenu(), loadFooterSocial()])
   return (
     <>
@@ -98,9 +99,9 @@ export default async function HomePage() {
             Mee Sampadha means “your wealth”. We help you choose property you will be glad to own, from the first enquiry to the site visit, with an agent you can call directly.
           </p>
           <div className="rise-in mt-8 flex flex-col gap-3 sm:flex-row" style={{ '--d': '300ms' } as React.CSSProperties}>
-            <a href={SITE_CONTACT.phoneHref} className={`${btn} bg-site-gold text-site-ink hover:brightness-110`}>
-              <Phone className="h-5 w-5" aria-hidden /> Call {SITE_CONTACT.phone}
-            </a>
+            {primary && (<a href={primary.href} className={`${btn} bg-site-gold text-site-ink hover:brightness-110`}>
+              <Phone className="h-5 w-5" aria-hidden /> Call {primary.phone}
+            </a>)}
             <a href={whatsappLink('Hi Mee Sampadha, I would like to know about available properties.')} target="_blank" rel="noopener noreferrer" className={`${btn} border border-white/30 text-white hover:border-site-green hover:text-site-green`}>
               <WhatsAppIcon className="h-5 w-5" /> Chat on WhatsApp
             </a>
@@ -178,7 +179,7 @@ export default async function HomePage() {
       <section className={`${wrap} grid gap-10 py-16 sm:py-24 lg:grid-cols-[1fr_1.6fr]`} aria-labelledby="faq">
         <div>
           <h2 id="faq" className={`${h2} text-site-ink`}>Common questions</h2>
-          <p className="mt-3 text-slate-600">Cannot find your answer? <a className="font-semibold text-site-ink underline decoration-site-gold underline-offset-4" href={SITE_CONTACT.phoneHref}>Call us</a> and ask.</p>
+          <p className="mt-3 text-slate-600">Cannot find your answer? {primary ? <><a className="font-semibold text-site-ink underline decoration-site-gold underline-offset-4" href={primary.href}>Call us</a> and ask.</> : 'Send us an enquiry below.'}</p>
         </div>
         <div className="divide-y divide-site-ink/15 border-y border-site-ink/15">
           {faqs.map((f) => (

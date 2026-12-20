@@ -1,8 +1,9 @@
+import { cache } from 'react'
 import { createServiceClient } from '@/lib/supabase/server'
 import { SITE_CONTACT, SOCIAL_LINKS } from '@/lib/site-config'
 import {
   FOOTER_CONTACT_KEY, FOOTER_SOCIAL_KEY, MAX_ADDRESS, MAX_EMAILS, MAX_PHONES, SOCIAL_KEYS, cleanWebUrl,
-  type FooterContact, type FooterSocial,
+  phoneHref, type FooterContact, type FooterSocial,
 } from '@/lib/footer-contact-config'
 
 /** Website footer settings (Contact, Google Maps link, Follow Us icons). Managed in CRM → Modules & Access. Stored in crm_settings (server only). */
@@ -11,7 +12,7 @@ export * from '@/lib/footer-contact-config'
 /** What the footer showed before this was configurable. Used until something is saved. */
 export const DEFAULT_FOOTER_CONTACT: FooterContact = {
   address: SITE_CONTACT.address.lines.join('\n'),
-  phones: [SITE_CONTACT.phone],
+  phones: [],
   emails: [...SITE_CONTACT.emails],
   mapsUrl: '',
 }
@@ -69,5 +70,12 @@ async function readSetting<T>(key: string, parse: (raw: unknown) => T, fallback:
 }
 
 /** For the public footer. Never throws: falls back to the defaults if the database is down. */
-export const loadFooterContact = () => readSetting(FOOTER_CONTACT_KEY, parseFooterContact, DEFAULT_FOOTER_CONTACT)
+export const loadFooterContact = cache(() => readSetting(FOOTER_CONTACT_KEY, parseFooterContact, DEFAULT_FOOTER_CONTACT))
 export const loadFooterSocial = () => readSetting(FOOTER_SOCIAL_KEY, parseFooterSocial, DEFAULT_FOOTER_SOCIAL)
+
+/** The primary phone number (the first one in Modules → Footer Contact). Used by every Call button on the website and the WhatsApp bot. */
+/** null when no number is saved: the Call buttons are then hidden. */
+export async function loadPrimaryPhone(): Promise<{ phone: string; href: string } | null> {
+  const phone = (await loadFooterContact()).phones[0]
+  return phone ? { phone, href: phoneHref(phone) } : null
+}

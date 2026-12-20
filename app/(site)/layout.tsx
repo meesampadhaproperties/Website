@@ -34,7 +34,6 @@ const jsonLd = {
   name: SITE_CONTACT.name,
   slogan: SITE_CONTACT.tagline,
   ...(siteUrl ? { url: siteUrl, logo: `${siteUrl}/brand/logo.png`, image: `${siteUrl}/brand/logo.png` } : {}),
-  telephone: SITE_CONTACT.phone,
   email: SITE_CONTACT.emails[0],
   address: {
     '@type': 'PostalAddress',
@@ -53,7 +52,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   const [serviceLinks, footerContact, footerSocial] = await Promise.all([loadWebsiteMenu(), loadFooterContact(), loadFooterSocial()])
   return (
     <div className={`${display.variable} ${body.variable} flex min-h-screen flex-col bg-white font-body`}>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ ...jsonLd, ...(footerContact.phones[0] ? { telephone: footerContact.phones[0] } : {}) }).replace(/</g, '\\u003c') }} />
       <SplashScreen />
       <SiteHeader serviceLinks={serviceLinks} />
       <main className="flex flex-1 flex-col">{children}</main>
