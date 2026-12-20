@@ -1,6 +1,7 @@
 import { createServiceClient } from '@/lib/supabase/server'
 import { isSwitchOn } from '@/lib/kill-switch-server'
 import { switchedOffMessage } from '@/lib/kill-switch'
+import { loadPrimaryPhone } from '@/lib/footer-contact'
 import { COMPANY_NAME, META_GRAPH_BASE_URL, SITE_CONTACT, getConfiguredSiteUrl } from '@/lib/site-config'
 import { findLeadsByPhone } from '@/lib/lead-phone'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
@@ -139,11 +140,18 @@ async function replyWelcome(to: string) {
   await sendWhatsAppWelcomeMenu(to, COMPANY_NAME)
 }
 
+/** "Call us on <primary number>" text, or a WhatsApp-reply line when no number is saved in Modules. */
+async function callUsLine(template: string) {
+  const phone = (await loadPrimaryPhone())?.phone
+  return phone ? template.replace('%s', phone) : 'Reply here and our team will help you.'
+}
+
 async function replyContact(to: string) {
+  const phone = (await loadPrimaryPhone())?.phone
   // A blank line between each item so it is easy to read on a phone
   await sendText(to, [
     `*${COMPANY_NAME}*`,
-    `📞 ${SITE_CONTACT.phone}`,
+    ...(phone ? [`📞 ${phone}`] : []),
     `✉️ ${SITE_CONTACT.emails[0]}`,
     `🌐 ${siteUrl()}`,
   ].join('\n\n'))
@@ -159,7 +167,7 @@ async function replyProjectList(to: string, page: number) {
   const db = createServiceClient()
   const projects = await loadProjectList(db)
   if (projects.length === 0) {
-    await sendText(to, `Our projects are being updated. Please call us on ${SITE_CONTACT.phone} and we will help you right away.`)
+    await sendText(to, `Our projects are being updated. ${await callUsLine('Please call us on %s and we will help you right away.')}`)
     await sendButtons(to, 'Anything else?', [{ id: 'contact', title: 'Contact us' }, { id: 'menu', title: 'Main menu' }])
     return
   }
@@ -190,7 +198,7 @@ async function replyProject(to: string, projectId: string): Promise<{ title: str
   const sentNames: string[] = []
 
   if (shown.length === 0) {
-    await sendText(to, `The brochure and documents for this project are coming soon. Call us on ${SITE_CONTACT.phone} for details.`)
+    await sendText(to, `The brochure and documents for this project are coming soon. ${await callUsLine('Call us on %s for details.')}`)
   }
   for (const d of shown) {
     if (d.doc_type === 'link' && d.url && /^https?:\/\//i.test(d.url)) {

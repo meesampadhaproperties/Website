@@ -4,6 +4,7 @@
 export interface FooterContact { address: string; phones: string[]; emails: string[]; mapsUrl: string }
 
 export const FOOTER_CONTACT_KEY = 'footer_contact'
+/** Up to 2 numbers. The FIRST one is the primary number: the whole website (Call buttons, WhatsApp bot, search engines) uses it. */
 export const MAX_PHONES = 2
 export const MAX_EMAILS = 3
 export const MAX_ADDRESS = 300

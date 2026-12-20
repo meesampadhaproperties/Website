@@ -8,6 +8,7 @@ import { DreamPropertyCta } from '@/components/site/DreamPropertyCta'
 import { WebsiteProjectsList } from '@/components/site/WebsiteProjectsList'
 import { getPublishedWebsiteProjects } from '@/lib/website-projects'
 import { AutoRefresh } from '@/components/site/AutoRefresh'
+import { loadPrimaryPhone } from '@/lib/footer-contact'
 
 export const metadata: Metadata = {
   title: 'Projects: Flats, Villas & Plots in Hyderabad | Mee Sampadha',
@@ -22,6 +23,7 @@ const wrap = 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8'
 const btn = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 text-base font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-site-gold'
 
 export default async function ProjectsPage() {
+  const primary = await loadPrimaryPhone()
   const categories = await getPublishedWebsiteProjects()
   const hasProjects = categories.length > 0
 
@@ -42,9 +44,9 @@ export default async function ProjectsPage() {
             <a href={whatsappLink('Hi Mee Sampadha, please share your current projects.')} target="_blank" rel="noopener noreferrer" className={`${btn} bg-[#25d366] text-site-ink hover:brightness-105`}>
               <WhatsAppIcon className="h-5 w-5" /> Get current projects
             </a>
-            <a href={SITE_CONTACT.phoneHref} className={`${btn} border border-white/30 text-white hover:border-site-gold hover:text-site-gold`}>
-              <Phone className="h-5 w-5" aria-hidden /> Call {SITE_CONTACT.phone}
-            </a>
+            {primary && (<a href={primary.href} className={`${btn} border border-white/30 text-white hover:border-site-gold hover:text-site-gold`}>
+              <Phone className="h-5 w-5" aria-hidden /> Call {primary.phone}
+            </a>)}
           </div>
         </div>
       </section>

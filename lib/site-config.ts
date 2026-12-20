@@ -77,8 +77,7 @@ export const SITE_CONTACT = {
     postalCode: '500055',
     country: 'IN',
   },
-  phone: '+91 8977036622',
-  phoneHref: 'tel:+918977036622',
+  // Phone numbers are NOT set here: they come from CRM → Modules → Footer Contact (the first one is primary).
   // The WhatsApp chatbot number (WhatsApp only, not the office phone). Digits with country code for links, plus a readable form.
   whatsappNumber: '918019900532',
   whatsappDisplay: '+91 80199 00532',

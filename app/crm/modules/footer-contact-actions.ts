@@ -43,7 +43,7 @@ export async function saveFooterContact(input: FooterContact): Promise<{ success
   if (emails.length > MAX_EMAILS) return { success: false, error: `Emails: at most ${MAX_EMAILS}.` }
   for (const p of phones) {
     const digits = p.replace(/\D/g, '')
-    if (!/^[\d+\s()-]+$/.test(p) || digits.length < 10 || digits.length > 13) return { success: false, error: `"${p}" is not a valid phone number, e.g. +91 8977036622.` }
+    if (!/^[\d+\s()-]+$/.test(p) || digits.length < 10 || digits.length > 13) return { success: false, error: `"${p}" is not a valid phone number, e.g. +91 98765 43210.` }
   }
   for (const e of emails) if (!EMAIL_RE.test(e) || e.length > 120) return { success: false, error: `"${e}" is not a valid email address.` }
   if (new Set(phones.map((p) => p.replace(/\D/g, ''))).size !== phones.length) return { success: false, error: 'The same phone number is added twice.' }
