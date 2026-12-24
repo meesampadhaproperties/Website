@@ -13,7 +13,7 @@ import { shrinkImage } from '@/lib/image-shrink'
 import { parseVideoKey, videoLabel, videoOpenUrl, videoThumbUrl } from '@/lib/video-link'
 import {
   WEBSITE_MAX_DOWNLOADS, WEBSITE_MAX_POINTS, WEBSITE_POINT_MAX_CHARS, WEBSITE_MAX_VIDEO_BYTES, WEBSITE_MEDIA_BUCKET, WEBSITE_VIDEO_MIME, isWebsiteDownloadable,
-  WEBSITE_TITLE_MAX_CHARS, WEBSITE_LOCATION_MAX_CHARS, WEBSITE_MAX_TAGS, WEBSITE_TAG_MAX_CHARS, WEBSITE_MAP_URL_MAX_CHARS, splitTags,
+  WEBSITE_TITLE_MAX_CHARS, WEBSITE_LOCATION_MAX_CHARS, WEBSITE_MAX_TAGS, WEBSITE_TAG_MAX_CHARS, WEBSITE_MAP_URL_MAX_CHARS, WEBSITE_MAP_URL_ERROR, parseGoogleMapsUrl, splitTags,
   WEBSITE_PROJECT_EXTRA_VIDEOS_MAX, WEBSITE_GALLERY_BUCKET, WEBSITE_GALLERY_MAX_IMAGES, WEBSITE_GALLERY_SOURCE_MAX_BYTES, WEBSITE_GALLERY_MIMES, WEBSITE_REVIEW_TITLE_MAX_CHARS, WEBSITE_TESTIMONIAL_TITLE_MAX_CHARS,
 } from '@/lib/website-projects-shared'
 import {
@@ -514,6 +514,7 @@ export default function WebsiteProjectsClient({
     if (tagList.some(t => t.length > WEBSITE_TAG_MAX_CHARS)) return toast.error(`Each tag can be up to ${WEBSITE_TAG_MAX_CHARS} characters.`)
     const useYoutube = form.videoMode === 'youtube' && form.youtubeUrl.trim() !== ''
     if (useYoutube && !parseVideoKey(form.youtubeUrl)) return toast.error('Enter a valid video link (YouTube, Instagram, Facebook or any other).')
+    if (form.mapUrl.trim() && !parseGoogleMapsUrl(form.mapUrl).ok) return toast.error(WEBSITE_MAP_URL_ERROR)
 
     setBusy(true)
     try {
@@ -1306,7 +1307,14 @@ export default function WebsiteProjectsClient({
               <p className="mt-1 text-[11px] text-[#8a99ad]">JPG, PNG or WebP, up to {WEBSITE_GALLERY_MAX_IMAGES} per project. Big photos are shrunk automatically. They are saved when you press Save.</p>
             </div>
 
-            <LimitedInput label="Location link (optional, e.g. Google Maps)" type="url" max={WEBSITE_MAP_URL_MAX_CHARS} value={form.mapUrl} onChange={(v) => set({ mapUrl: v })} placeholder="https://maps.google.com/..." />
+            <div>
+              <LimitedInput label="Location link (optional, Google Maps only)" type="url" max={WEBSITE_MAP_URL_MAX_CHARS} value={form.mapUrl} onChange={(v) => set({ mapUrl: v })} placeholder="https://maps.app.goo.gl/... or https://www.google.com/maps/..." />
+              {form.mapUrl.trim() && !parseGoogleMapsUrl(form.mapUrl).ok ? (
+                <p className="mt-1 break-words text-[11px] font-medium text-red-600">{WEBSITE_MAP_URL_ERROR}</p>
+              ) : (
+                <p className="mt-1 break-words text-[11px] text-[#8a99ad]">Only Google Maps links are allowed (open the location in Google Maps, tap Share, and paste the link). Leave empty to hide.</p>
+              )}
+            </div>
 
             <div className="sticky bottom-0 -mx-4 -mb-4 border-t border-[#e8ecf2] bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <button type="submit" disabled={busy} className={`${primaryBtn} w-full`}>

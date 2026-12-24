@@ -5,7 +5,7 @@ import { createServiceClient } from '@/lib/supabase/server'
  * Server-only (uses the service role). Returns only fields that are safe to show visitors.
  */
 
-import { WEBSITE_MEDIA_BUCKET, WEBSITE_GALLERY_BUCKET } from '@/lib/website-projects-shared'
+import { WEBSITE_MEDIA_BUCKET, WEBSITE_GALLERY_BUCKET, sanitizeGoogleMapsUrl } from '@/lib/website-projects-shared'
 import { videoThumbUrl } from '@/lib/video-link'
 export * from '@/lib/website-projects-shared'
 
@@ -55,7 +55,7 @@ export async function getPublishedWebsiteProjects(): Promise<PublicWebsiteCatego
       const list = byCategory.get(p.category_id) || []
       list.push({
         id: p.id, title: p.title, location: p.location || '', tags: p.tags || [], points: p.points || [],
-        video_url: websiteMediaUrl(db, p.video_path), youtube_id: p.youtube_id || null, map_url: p.map_url || null, downloads,
+        video_url: websiteMediaUrl(db, p.video_path), youtube_id: p.youtube_id || null, map_url: sanitizeGoogleMapsUrl(p.map_url), downloads,
         gallery_photos: (p.website_gallery_images || []).length,
         gallery_videos: (p.video_path || p.youtube_id ? 1 : 0) + (p.website_project_videos || []).length,
       })
