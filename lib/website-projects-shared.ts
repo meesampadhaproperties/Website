@@ -10,6 +10,56 @@ export const WEBSITE_LOCATION_MAX_CHARS = 60  // one line under the title
 export const WEBSITE_MAX_TAGS = 4
 export const WEBSITE_TAG_MAX_CHARS = 20       // small badges
 export const WEBSITE_MAP_URL_MAX_CHARS = 500  // Google Maps share links can be long
+export const WEBSITE_MAP_URL_ERROR = 'Location link must be a Google Maps link (e.g. https://maps.app.goo.gl/... or https://www.google.com/maps/...).'
+
+const GOOGLE_MAPS_TLD = '(?:com|in|co\\.in|co\\.uk|ae|ca|de|fr|es|it|nl|ch|at|se|no|dk|fi|pl|pt|ie|be|com\\.au|co\\.nz|co\\.za|co\\.jp|co\\.kr|com\\.sg|com\\.my|com\\.ph|co\\.id|co\\.th|com\\.vn|com\\.br|com\\.mx|com\\.ar|com\\.tr|com\\.sa|com\\.eg|com\\.pk|com\\.bd|lk|com\\.np)'
+const GOOGLE_MAPS_SUBDOMAIN_RE = new RegExp(`^(?:www\\.)?maps\\.google\\.${GOOGLE_MAPS_TLD}$`)
+const GOOGLE_MAIN_DOMAIN_RE = new RegExp(`^(?:www\\.)?google\\.${GOOGLE_MAPS_TLD}$`)
+
+/**
+ * Validates and normalizes an optional Google Maps location link.
+ * Allows only Google Maps hosts/paths:
+ *  - https://maps.app.goo.gl/<id>
+ *  - https://goo.gl/maps/<id>
+ *  - https://maps.google.<tld>/... (excluding /url redirects and bare homepages)
+ *  - https://(www.)google.<tld>/maps... (excluding bare /maps homepages)
+ */
+export function parseGoogleMapsUrl(v: unknown): { ok: boolean; url: string | null } {
+  const raw = String(v ?? '').trim()
+  if (!raw) return { ok: true, url: null }
+  let u: URL
+  try {
+    u = new URL(raw)
+  } catch {
+    return { ok: false, url: null }
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, url: null }
+  if (u.username || u.password || u.port) return { ok: false, url: null }
+
+  const host = u.hostname.toLowerCase()
+  const path = u.pathname
+  const hasQueryOrHash = u.search.length > 1 || u.hash.length > 1
+
+  let allowed = false
+  if (host === 'maps.app.goo.gl') {
+    allowed = path.length > 1
+  } else if (host === 'goo.gl') {
+    allowed = path.startsWith('/maps/') && path.length > 6
+  } else if (GOOGLE_MAPS_SUBDOMAIN_RE.test(host)) {
+    allowed = !/^\/url(\/|$)/i.test(path) && (path.length > 1 || hasQueryOrHash)
+  } else if (GOOGLE_MAIN_DOMAIN_RE.test(host)) {
+    allowed = (path.startsWith('/maps/') && path.length > 6) || ((path === '/maps' || path === '/maps/') && hasQueryOrHash)
+  }
+
+  if (!allowed) return { ok: false, url: null }
+  u.protocol = 'https:'
+  return { ok: true, url: u.toString() }
+}
+
+/** Returns the normalized Google Maps URL, or null if empty or not a Google Maps link. */
+export function sanitizeGoogleMapsUrl(v: unknown): string | null {
+  return parseGoogleMapsUrl(v).url
+}
 
 /** Splits the comma-separated tags field into trimmed, non-empty tags. */
 export function splitTags(raw: string): string[] {
