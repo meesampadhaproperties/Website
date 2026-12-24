@@ -8,7 +8,7 @@ import { getStorageLimitBytes } from '@/lib/site-config'
 import { parseVideoKey } from '@/lib/video-link'
 import {
   WEBSITE_MEDIA_BUCKET, WEBSITE_MAX_POINTS, WEBSITE_POINT_MAX_CHARS, WEBSITE_MAX_DOWNLOADS,
-  WEBSITE_TITLE_MAX_CHARS, WEBSITE_LOCATION_MAX_CHARS, WEBSITE_MAX_TAGS, WEBSITE_TAG_MAX_CHARS, WEBSITE_MAP_URL_MAX_CHARS, WEBSITE_MAX_VIDEO_BYTES, WEBSITE_VIDEO_MIME, isWebsiteDownloadable, websiteMediaUrl,
+  WEBSITE_TITLE_MAX_CHARS, WEBSITE_LOCATION_MAX_CHARS, WEBSITE_MAX_TAGS, WEBSITE_TAG_MAX_CHARS, WEBSITE_MAP_URL_MAX_CHARS, WEBSITE_MAP_URL_ERROR, parseGoogleMapsUrl, WEBSITE_MAX_VIDEO_BYTES, WEBSITE_VIDEO_MIME, isWebsiteDownloadable, websiteMediaUrl,
   WEBSITE_GALLERY_BUCKET, WEBSITE_GALLERY_MAX_IMAGES, WEBSITE_GALLERY_MAX_BYTES, WEBSITE_GALLERY_MIMES, WEBSITE_REVIEW_TITLE_MAX_CHARS, WEBSITE_TESTIMONIAL_TITLE_MAX_CHARS, WEBSITE_PROJECT_EXTRA_VIDEOS_MAX, websiteGalleryUrl,
 } from '@/lib/website-projects'
 
@@ -69,19 +69,6 @@ function revalidate() {
 function cleanPriority(v: unknown): number | null {
   const n = Math.round(Number(v))
   return Number.isFinite(n) && n >= 1 && n <= 9999 ? n : null
-}
-
-function cleanHttpUrl(v: unknown): { ok: boolean; url: string | null } {
-  const raw = String(v ?? '').trim()
-  if (!raw) return { ok: true, url: null }
-  try {
-    const u = new URL(raw)
-    // Only http(s): blocks javascript:, data:, etc.
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, url: null }
-    return { ok: true, url: u.toString() }
-  } catch {
-    return { ok: false, url: null }
-  }
 }
 
 const PROJECT_COLS = 'id, category_id, crm_project_id, title, location, tags, points, video_path, video_mime, youtube_id, map_url, is_published, updated_at, website_project_documents(document_id, sort_order), website_gallery_images(id, storage_path, thumb_path, sort_order, created_at), website_project_videos(id, youtube_id, video_path, sort_order, created_at)'
@@ -298,8 +285,9 @@ async function saveWebsiteProjectInner(db: any, userId: string, input: WebsitePr
   const points = (input.points || []).map(p => clean(p, 1000)).filter(Boolean)
   if (points.some(p => p.length > WEBSITE_POINT_MAX_CHARS)) return { success: false, error: `Each point can be up to ${WEBSITE_POINT_MAX_CHARS} characters.` }
   if (points.length > WEBSITE_MAX_POINTS) return { success: false, error: `Up to ${WEBSITE_MAX_POINTS} points are allowed.` }
-  const map = cleanHttpUrl(input.mapUrl)
-  if (!map.ok) return { success: false, error: 'Location link must start with http:// or https://' }
+  const map = parseGoogleMapsUrl(input.mapUrl)
+  if (!map.ok) return { success: false, error: WEBSITE_MAP_URL_ERROR }
+  if (map.url && map.url.length > WEBSITE_MAP_URL_MAX_CHARS) return { success: false, error: `Location link can be up to ${WEBSITE_MAP_URL_MAX_CHARS} characters.` }
 
   const crmProjectId = input.crmProjectId && UUID_RE.test(input.crmProjectId) ? input.crmProjectId : null
   const documentIds = Array.from(new Set((input.documentIds || []).filter(id => UUID_RE.test(id))))
