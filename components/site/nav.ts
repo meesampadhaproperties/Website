@@ -18,6 +18,6 @@ export const FOOTER_EXTRA_NAV = [
 // Footer-only legal links. /data-deletion is NOT linked (owner's choice) but stays live:
 // it is the Meta app's "User data deletion URL".
 export const LEGAL_NAV = [
-  { href: '/privacy', label: 'Privacy & Policy' },
+  { href: '/privacy', label: 'Privacy Policy' },
   { href: '/terms', label: 'Terms & Conditions' },
 ]
